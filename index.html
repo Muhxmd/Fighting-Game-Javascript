@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="style.css">
+    <title>Document</title>
+</head>
+
+<body>
+
+    <div style="position: relative; display: inline-block;">
+
+        <div
+            style="position: absolute; display: flex; justify-content: center; align-items: center; width: 100%; padding: 20px;">
+            <!--Player Health-->
+
+
+            <div style="background-color: yellow; height: 20px; width: 100%;">
+
+                <div id="playerHealth"></div>
+                <div style="position: absolute; background-color: blue;"></div>
+
+            </div>
+
+            <!--Timer Health-->
+            <div id="timer">
+                80
+            </div>
+
+            <!--Enemy Health-->
+
+            <div style="background-color: yellow; height: 20px; width: 100%;">
+
+                <div id="enemyHealth"></div>
+                <div style="position: absolute; background-color: blue;"></div>
+
+            </div>
+        </div>
+        <div id="gameOver">Tie</div>
+        <canvas></canvas>
+    </div>
+    
+    <!-- <script src="js/classes.js"></script>  -->
+   <script type="module" src="js/index.js"></script>
+
+
+
+</body>
+
+</html>

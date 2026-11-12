@@ -1,0 +1,57 @@
+  * {
+      margin: 0;
+      box-sizing: border-box;
+      padding: 0;
+  }
+
+  body {
+      overflow: hidden;
+  }
+
+  canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+  }
+
+#playerHealth {
+    background-color: red;
+    height: 20px;
+    width: 100%;
+    float: right;
+     transition: width 0.2s ease;
+}
+
+  #timer{
+    background-color: blue;
+    width: 100px;
+    height: 50px;
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: white;
+    font-family: 'Franklin Gothic Medium', 'Arial Narrow', Arial, sans-serif;
+    font-size: 50px;
+    border-radius: 20px;
+  }
+
+   #enemyHealth {
+    background-color: red;
+    height: 20px;
+    width: 100%;
+     transition: width 0.5s ease;
+}
+#gameOver {
+    position: absolute;
+    color: white;
+    display: none;
+    justify-content: center;
+    align-items: center;
+    top: 0;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    font-size: 30px;
+    font-family: 'Franklin Gothic Medium', 'Arial Narrow', Arial, sans-serif;
+}
