@@ -1,3 +1,4 @@
+
 export function rectangularCollision({ rectangle1, rectangle2 }) {
     return (
         rectangle1.attackbox.position.x + rectangle1.attackbox.width >= rectangle2.position.x &&
@@ -26,6 +27,13 @@ export function findWinner({ player, enemy }) {
 }
 
 export function decreaseTimer({ player, enemy, onTimeUp }) {
+
+    // STOP TIMER WHEN EITHER FIGHTER DIES
+    if (player.health <= 0 || enemy.health <= 0) {
+        clearTimeout(timeId);
+        return;
+    }
+
     if (timer > 0) {
         timeId = setTimeout(() => decreaseTimer({ player, enemy, onTimeUp }), 1000);
         timer--;

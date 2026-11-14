@@ -1,3 +1,5 @@
+
+let fpsFrames = 0, fpsLast = performance.now(), fpsValue = 0;
 import Sprite from "./Sprites.js";
 import Fighter from "./Fighter.js";
 import { rectangularCollision, findWinner, decreaseTimer } from "./utils.js";
@@ -46,14 +48,30 @@ const player = new Fighter({
     framesMax: 8,
     scale: 7,
     offset: { x: 615, y: 360 },
-    attackOffset: { x: 100, y: 50 },   // tune to match your sprite
+
     sprites: {
         idle: { imageSrc: './images/hero1/idle.png', framesMax: 8 },
         run: { imageSrc: './images/hero1/Run.png', framesMax: 8 },
         jump: { imageSrc: './images/hero1/Jump.png', framesMax: 2 },
         fall: { imageSrc: './images/hero1/Fall.png', framesMax: 2 },
-        attack1: { imageSrc: './images/hero1/Attack1.png', framesMax: 6 }
-    }
+        attack1: { imageSrc: './images/hero1/Attack1.png', framesMax: 6 },
+        takeHit: {
+            imageSrc: './images/hero1/Take hit - white silhouette.png',
+            framesMax: 4
+        },
+        death: {
+            imageSrc: './images/hero1/Death.png',
+            framesMax: 6
+        }
+    },
+    attackBox: {
+        offset: {
+            x: 200,
+            y: 250
+        },
+        width: 470,
+        height: 150
+    },
 });
 
 // ENEMY
@@ -68,19 +86,33 @@ const enemy = new Fighter({
     framesMax: 4,
     scale: 7,
     offset: { x: 615, y: 396 },
-    attackOffset: { x: -470, y: 50 },  // tune to match your sprite
+
     sprites: {
         idle: { imageSrc: './images/hero2/Idle.png', framesMax: 4 },
         run: { imageSrc: './images/hero2/Run.png', framesMax: 8 },
         jump: { imageSrc: './images/hero2/Jump.png', framesMax: 2 },
-        fall: {
-            imageSrc: './images/hero2/Fall.png', framesMax: 2
-        },
+        fall: { imageSrc: './images/hero2/Fall.png', framesMax: 2 },
         attack1: {
-            imageSrc: './images/hero2/Attack1.png', framesMax: 4
-
+            imageSrc: './images/hero2/Attack1.png',
+            framesMax: 4
+        },
+        takeHit: {
+            imageSrc: './images/hero2/Take hit.png',
+            framesMax: 3
+        },
+        death: {
+            imageSrc: './images/hero2/Death.png',
+            framesMax: 7
         }
-    }
+    },
+    attackBox: {
+        offset: {
+            x: -480,
+            y: 250
+        },
+        width: 470,
+        height: 150
+    },
 });
 
 // KEYS
@@ -103,8 +135,6 @@ decreaseTimer({
 // ANIMATION
 
 function animate() {
-    if (gameOver) return;
-
     window.requestAnimationFrame(animate);
 
     ctx.fillStyle = "black";
@@ -159,27 +189,64 @@ function animate() {
 
     if (
         rectangularCollision({ rectangle1: player, rectangle2: enemy }) &&
-        player.isAttacking
+        player.isAttacking &&
+        player.frameCurrent === 4
     ) {
         player.isAttacking = false;
+        enemy.takeHit();
         enemy.health = Math.max(0, enemy.health - 20);
-        document.querySelector('#enemyHealth').style.width = enemy.health + "%";
+
+        document.querySelector('#enemyHealth').style.width =
+            enemy.health + "%";
+
+        // STOP TIMER WHEN ENEMY DIES
+        if (enemy.health === 0) {
+            gameOver = true;
+        }
+    }
+
+    // if player misses
+
+    if (player.isAttacking && player.frameCurrent === 4) {
+        player.isAttacking = false;
     }
 
     if (
         rectangularCollision({ rectangle1: enemy, rectangle2: player }) &&
-        enemy.isAttacking
+        enemy.isAttacking &&
+        enemy.frameCurrent === 2
     ) {
         enemy.isAttacking = false;
+        player.takeHit();
         player.health = Math.max(0, player.health - 20);
-        document.querySelector('#playerHealth').style.width = player.health + "%";
+
+        document.querySelector('#playerHealth').style.width =
+            player.health + "%";
+
+        // STOP TIMER WHEN PLAYER DIES
+        if (player.health === 0) {
+            gameOver = true;
+        }
     }
 
-    if (enemy.health <= 0 || player.health <= 0) {
-        gameOver = true;
-        findWinner({ player, enemy });
-        return;
+    // if enemy misses
+
+    if (enemy.isAttacking && enemy.frameCurrent === 2) {
+        enemy.isAttacking = false;
     }
+
+    fpsFrames++;
+    const fpsNow = performance.now();
+
+    if (fpsNow - fpsLast >= 1000) {
+        fpsValue = fpsFrames;
+        fpsFrames = 0;
+        fpsLast = fpsNow;
+    }
+
+    ctx.fillStyle = "white";
+    ctx.font = "40px Arial";
+    ctx.fillText("FPS: " + fpsValue, 20, 60);
 }
 
 animate();
@@ -187,42 +254,44 @@ animate();
 // KEYDOWN
 
 window.addEventListener('keydown', (event) => {
-    switch (event.key.toLowerCase()) {
-        case "d":
-            keys.d.pressed = true;
-            break;
+    const key = event.key.toLowerCase();
 
-        case "a":
-            keys.a.pressed = true;
-            break;
+    if (!player.dead) {
+        switch (key) {
+            case "d":
+                keys.d.pressed = true;
+                break;
+            case "a":
+                keys.a.pressed = true;
+                break;
+            case "w":
+                if (player.position.y + player.height >= GROUND_Y) {
+                    player.velocity.y = -18;
+                }
+                break;
+            case "s":
+                player.attack();
+                break;
+        }
+    }
 
-        case "w":
-            if (player.position.y + player.height >= GROUND_Y) {
-                player.velocity.y = -18;
-            }
-            break;
-
-        case "s":
-            player.attack();
-            break;
-
-        case "arrowleft":
-            keys.ArrowLeft.pressed = true;
-            break;
-
-        case "arrowright":
-            keys.ArrowRight.pressed = true;
-            break;
-
-        case "arrowup":
-            if (enemy.position.y + enemy.height >= GROUND_Y) {
-                enemy.velocity.y = -18;
-            }
-            break;
-
-        case "arrowdown":
-            enemy.attack();
-            break;
+    if (!enemy.dead) {
+        switch (key) {
+            case "arrowleft":
+                keys.ArrowLeft.pressed = true;
+                break;
+            case "arrowright":
+                keys.ArrowRight.pressed = true;
+                break;
+            case "arrowup":
+                if (enemy.position.y + enemy.height >= GROUND_Y) {
+                    enemy.velocity.y = -18;
+                }
+                break;
+            case "arrowdown":
+                enemy.attack();
+                break;
+        }
     }
 });
 

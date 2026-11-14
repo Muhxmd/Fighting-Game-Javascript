@@ -1,3 +1,4 @@
+
 import Sprite from "./Sprites.js";
 
 export default class Fighter extends Sprite {
@@ -11,9 +12,10 @@ export default class Fighter extends Sprite {
         scale = 1,
         framesMax = 1,
         offset = { x: 0, y: 0 },
-        attackOffset = { x: 0, y: 0 },
         sprites,
-        gravity = 0.5
+        gravity = 0.5,
+        attackBox = { offset: {}, width: undefined, height: undefined },
+        frameHold = 5
     }) {
         super({ ctx, position, imageSrc, scale, framesMax, offset });
 
@@ -29,23 +31,30 @@ export default class Fighter extends Sprite {
                 x: this.position.x,
                 y: this.position.y
             },
-            offset: attackOffset, // separate from the sprite draw offset
-            width: 470,
-            height: 150
+            offset: attackBox.offset,
+            width: attackBox.width,
+            height: attackBox.height
         };
 
         this.color = color;
         this.health = 100;
         this.frameCurrent = 0;
         this.frameElapsed = 0;
-        this.frameHold = 5;
+        this.frameHold = 10;
         this.sprites = sprites;
+        this.dead = false
 
         for (const sprite in this.sprites) {
             this.sprites[sprite].image = new Image();
+
             this.sprites[sprite].image.onerror = () =>
-                console.error('Image failed to load (check path/filename/case):', this.sprites[sprite].imageSrc);
-            this.sprites[sprite].image.src = this.sprites[sprite].imageSrc;
+                console.error(
+                    'Image failed to load (check path/filename/case):',
+                    this.sprites[sprite].imageSrc
+                );
+
+            this.sprites[sprite].image.src =
+                this.sprites[sprite].imageSrc;
         }
     }
 
@@ -62,7 +71,8 @@ export default class Fighter extends Sprite {
                 0,
                 this.image.width / this.framesMax,
                 this.image.height,
-                -this.position.x - (this.image.width / this.framesMax) * this.scale,
+                -this.position.x -
+                    (this.image.width / this.framesMax) * this.scale,
                 this.position.y - this.offset.y,
                 (this.image.width / this.framesMax) * this.scale,
                 this.image.height * this.scale
@@ -76,10 +86,24 @@ export default class Fighter extends Sprite {
 
     update() {
         this.draw();
+        if(!this.dead)
         this.animateFrame();
 
-        this.attackbox.position.x = this.position.x + this.attackbox.offset.x;
-        this.attackbox.position.y = this.position.y + this.attackbox.offset.y;
+        // ATTACK BOX
+
+        this.attackbox.position.x =
+            this.position.x + this.attackbox.offset.x;
+
+        this.attackbox.position.y =
+            this.position.y + this.attackbox.offset.y;
+
+        // drawing of attack Box
+        // this.ctx.fillRect(
+        //     this.attackbox.position.x,
+        //     this.attackbox.position.y,
+        //     this.attackbox.width,
+        //     this.attackbox.height
+        // );
 
         this.position.y += this.velocity.y;
         this.position.x += this.velocity.x;
@@ -94,9 +118,12 @@ export default class Fighter extends Sprite {
 
         const groundY = this.canvas.height - 122;
 
-        if (this.position.y + this.height + this.velocity.y >= groundY) {
+        if (
+            this.position.y + this.height + this.velocity.y >=
+            groundY
+        ) {
             this.velocity.y = 0;
-            this.position.y = groundY - this.height; // snap to ground
+            this.position.y = groundY - this.height;
         } else {
             this.velocity.y += this.gravity;
         }
@@ -105,16 +132,34 @@ export default class Fighter extends Sprite {
     attack() {
         this.switchSprite('attack1');
         this.isAttacking = true;
+    }
 
-        setTimeout(() => {
-            this.isAttacking = false;
-        }, 200);
+    takeHit() {
+        if (this.health <= 0) {
+            this.switchSprite('death');
+        } else {
+            this.switchSprite('takeHit');
+        }
     }
 
     switchSprite(sprite) {
+
+        if (this.image === this.sprites.death.image) {
+            if(this.frameCurrent === this.sprites.death.framesMax -1)
+            this.dead = true
+            return
+        };
+
         if (
             this.image === this.sprites.attack1.image &&
-            this.frameCurrent < this.sprites.attack1.framesMax - 1
+            this.frameCurrent <
+                this.sprites.attack1.framesMax - 1
+        ) return;
+
+        if (
+            this.image === this.sprites.takeHit.image &&
+            this.frameCurrent <
+                this.sprites.takeHit.framesMax - 1
         ) return;
 
         switch (sprite) {
@@ -154,6 +199,22 @@ export default class Fighter extends Sprite {
                 if (this.image !== this.sprites.attack1.image) {
                     this.image = this.sprites.attack1.image;
                     this.framesMax = this.sprites.attack1.framesMax;
+                    this.frameCurrent = 0;
+                }
+                break;
+
+            case 'takeHit':
+                if (this.image !== this.sprites.takeHit.image) {
+                    this.image = this.sprites.takeHit.image;
+                    this.framesMax = this.sprites.takeHit.framesMax;
+                    this.frameCurrent = 0;
+                }
+                break;
+
+            case 'death':
+                if (this.image !== this.sprites.death.image) {
+                    this.image = this.sprites.death.image;
+                    this.framesMax = this.sprites.death.framesMax;
                     this.frameCurrent = 0;
                 }
                 break;
