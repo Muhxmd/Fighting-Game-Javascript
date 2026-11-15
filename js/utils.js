@@ -15,14 +15,15 @@ export function findWinner({ player, enemy }) {
     clearTimeout(timeId);
 
     const gameOverEl = document.querySelector('#gameOver');
+    const textEl = document.querySelector('#gameOverText');
     gameOverEl.style.display = "flex";
 
     if (player.health === enemy.health) {
-        gameOverEl.innerHTML = 'Tie';
+        textEl.innerHTML = 'Tie';
     } else if (player.health > enemy.health) {
-        gameOverEl.innerHTML = 'Player 1 wins';
+        textEl.innerHTML = 'Player 1 wins';
     } else {
-        gameOverEl.innerHTML = 'Player 2 wins';
+        textEl.innerHTML = 'Player 2 wins';
     }
 }
 

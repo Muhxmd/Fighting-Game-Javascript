@@ -1,4 +1,3 @@
-
 let fpsFrames = 0, fpsLast = performance.now(), fpsValue = 0;
 import Sprite from "./Sprites.js";
 import Fighter from "./Fighter.js";
@@ -13,6 +12,22 @@ canvas.height = 1080;
 ctx.fillRect(0, 0, canvas.width, canvas.height);
 
 const GROUND_Y = canvas.height - 122;
+
+// SOUNDS
+
+const music = new Audio('./sounds/music.mp3');
+music.loop = true;
+music.volume = 0.3;
+
+const jumpSound = new Audio('./sounds/jump.mp3');
+const swordSound = new Audio('./sounds/sword.mp3');
+const hitSound = new Audio('./sounds/hit.mp3');
+const deathSound = new Audio('./sounds/death.mp3');
+
+function playSound(sound) {
+    sound.currentTime = 0;
+    sound.play().catch(() => { });
+}
 
 // BACKGROUND
 
@@ -125,12 +140,7 @@ const keys = {
 };
 
 let gameOver = false;
-
-decreaseTimer({
-    player,
-    enemy,
-    onTimeUp: () => { gameOver = true; }
-});
+let gameStarted = false;
 
 // ANIMATION
 
@@ -140,49 +150,66 @@ function animate() {
     ctx.fillStyle = "black";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    // FACE EACH OTHER (flip both when the player crosses to the right of the enemy)
+    const crossed = player.position.x > enemy.position.x;
+    if (!player.dead && player.health > 0) player.facingLeft = crossed;
+    if (!enemy.dead && enemy.health > 0) enemy.facingLeft = crossed;
+
     background.update();
     shop.update();
     player.update();
     enemy.update();
 
+    // release held keys when the game is over
+    if (gameOver) {
+        keys.a.pressed = false;
+        keys.d.pressed = false;
+        keys.ArrowLeft.pressed = false;
+        keys.ArrowRight.pressed = false;
+    }
+
     // PLAYER MOVEMENT
 
     player.velocity.x = 0;
 
-    if (keys.a.pressed) {
-        player.velocity.x = -8;
-        player.switchSprite('run');
-    } else if (keys.d.pressed) {
-        player.velocity.x = 8;
-        player.switchSprite('run');
-    } else {
-        player.switchSprite('idle');
-    }
+    if (!player.dead && player.health > 0) {
+        if (keys.a.pressed) {
+            player.velocity.x = -8;
+            player.switchSprite('run');
+        } else if (keys.d.pressed) {
+            player.velocity.x = 8;
+            player.switchSprite('run');
+        } else {
+            player.switchSprite('idle');
+        }
 
-    if (player.velocity.y < 0) {
-        player.switchSprite('jump');
-    } else if (player.velocity.y > 0) {
-        player.switchSprite('fall');
+        if (player.velocity.y < 0) {
+            player.switchSprite('jump');
+        } else if (player.velocity.y > 0) {
+            player.switchSprite('fall');
+        }
     }
 
     // ENEMY MOVEMENT
 
     enemy.velocity.x = 0;
 
-    if (keys.ArrowLeft.pressed) {
-        enemy.velocity.x = -8;
-        enemy.switchSprite('run');
-    } else if (keys.ArrowRight.pressed) {
-        enemy.velocity.x = 8;
-        enemy.switchSprite('run');
-    } else {
-        enemy.switchSprite('idle');
-    }
+    if (!enemy.dead && enemy.health > 0) {
+        if (keys.ArrowLeft.pressed) {
+            enemy.velocity.x = -8;
+            enemy.switchSprite('run');
+        } else if (keys.ArrowRight.pressed) {
+            enemy.velocity.x = 8;
+            enemy.switchSprite('run');
+        } else {
+            enemy.switchSprite('idle');
+        }
 
-    if (enemy.velocity.y < 0) {
-        enemy.switchSprite('jump');
-    } else if (enemy.velocity.y > 0) {
-        enemy.switchSprite('fall');
+        if (enemy.velocity.y < 0) {
+            enemy.switchSprite('jump');
+        } else if (enemy.velocity.y > 0) {
+            enemy.switchSprite('fall');
+        }
     }
 
     // DETECT COLLISION
@@ -190,63 +217,68 @@ function animate() {
     if (
         rectangularCollision({ rectangle1: player, rectangle2: enemy }) &&
         player.isAttacking &&
-        player.frameCurrent === 4
+        player.frameCurrent === 4 &&
+        enemy.health > 0
     ) {
         player.isAttacking = false;
-        enemy.takeHit();
+
+        // REDUCE ENEMY HEALTH FIRST
         enemy.health = Math.max(0, enemy.health - 20);
+
+        // TRIGGER ENEMY ANIMATION + HIT SOUND
+        enemy.takeHit();
+        playSound(hitSound);
 
         document.querySelector('#enemyHealth').style.width =
             enemy.health + "%";
 
         // STOP TIMER WHEN ENEMY DIES
         if (enemy.health === 0) {
+            playSound(deathSound);
             gameOver = true;
+            setTimeout(() => findWinner({ player, enemy }), 1500);
         }
     }
 
-    // if player misses
+    // IF PLAYER MISSES
 
     if (player.isAttacking && player.frameCurrent === 4) {
         player.isAttacking = false;
     }
 
+    // ENEMY ATTACK COLLISION
+
     if (
         rectangularCollision({ rectangle1: enemy, rectangle2: player }) &&
         enemy.isAttacking &&
-        enemy.frameCurrent === 2
+        enemy.frameCurrent === 2 &&
+        player.health > 0
     ) {
         enemy.isAttacking = false;
-        player.takeHit();
+
+        // REDUCE PLAYER HEALTH FIRST
         player.health = Math.max(0, player.health - 20);
+
+        // TRIGGER PLAYER ANIMATION + HIT SOUND
+        player.takeHit();
+        playSound(hitSound);
 
         document.querySelector('#playerHealth').style.width =
             player.health + "%";
 
         // STOP TIMER WHEN PLAYER DIES
         if (player.health === 0) {
+            playSound(deathSound);
             gameOver = true;
+            setTimeout(() => findWinner({ player, enemy }), 1500);
         }
     }
 
-    // if enemy misses
+    // IF ENEMY MISSES
 
     if (enemy.isAttacking && enemy.frameCurrent === 2) {
         enemy.isAttacking = false;
     }
-
-    fpsFrames++;
-    const fpsNow = performance.now();
-
-    if (fpsNow - fpsLast >= 1000) {
-        fpsValue = fpsFrames;
-        fpsFrames = 0;
-        fpsLast = fpsNow;
-    }
-
-    ctx.fillStyle = "white";
-    ctx.font = "40px Arial";
-    ctx.fillText("FPS: " + fpsValue, 20, 60);
 }
 
 animate();
@@ -254,9 +286,11 @@ animate();
 // KEYDOWN
 
 window.addEventListener('keydown', (event) => {
+    if (!gameStarted || gameOver) return;
+
     const key = event.key.toLowerCase();
 
-    if (!player.dead) {
+    if (!player.dead && player.health > 0) {
         switch (key) {
             case "d":
                 keys.d.pressed = true;
@@ -267,15 +301,17 @@ window.addEventListener('keydown', (event) => {
             case "w":
                 if (player.position.y + player.height >= GROUND_Y) {
                     player.velocity.y = -18;
+                    playSound(jumpSound);
                 }
                 break;
             case "s":
                 player.attack();
+                if (!event.repeat) playSound(swordSound);
                 break;
         }
     }
 
-    if (!enemy.dead) {
+    if (!enemy.dead && enemy.health > 0) {
         switch (key) {
             case "arrowleft":
                 keys.ArrowLeft.pressed = true;
@@ -286,10 +322,12 @@ window.addEventListener('keydown', (event) => {
             case "arrowup":
                 if (enemy.position.y + enemy.height >= GROUND_Y) {
                     enemy.velocity.y = -18;
+                    playSound(jumpSound);
                 }
                 break;
             case "arrowdown":
                 enemy.attack();
+                if (!event.repeat) playSound(swordSound);
                 break;
         }
     }
@@ -315,4 +353,25 @@ window.addEventListener('keyup', (event) => {
             keys.ArrowRight.pressed = false;
             break;
     }
+});
+
+// RESTART
+
+document.querySelector('#restartBtn').addEventListener('click', () => {
+    location.reload();
+});
+
+// START
+
+document.querySelector('#startBtn').addEventListener('click', () => {
+    gameStarted = true;
+    document.querySelector('#startScreen').style.display = 'none';
+
+    music.play().catch(() => { });
+
+    decreaseTimer({
+        player,
+        enemy,
+        onTimeUp: () => { gameOver = true; }
+    });
 });

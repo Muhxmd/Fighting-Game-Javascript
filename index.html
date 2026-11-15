@@ -4,48 +4,58 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <title>Document</title>
+    <title>Fighting Game</title>
 </head>
 
 <body>
 
-    <div style="position: relative; display: inline-block;">
+    <div class="game">
 
-        <div
-            style="position: absolute; display: flex; justify-content: center; align-items: center; width: 100%; padding: 20px;">
-            <!--Player Health-->
-
-
-            <div style="background-color: yellow; height: 20px; width: 100%;">
-
+        <div class="hud">
+            <div class="bar player-bar">
                 <div id="playerHealth"></div>
-                <div style="position: absolute; background-color: blue;"></div>
-
             </div>
 
-            <!--Timer Health-->
-            <div id="timer">
-                80
-            </div>
+            <div id="timer">60</div>
 
-            <!--Enemy Health-->
-
-            <div style="background-color: yellow; height: 20px; width: 100%;">
-
+            <div class="bar enemy-bar">
                 <div id="enemyHealth"></div>
-                <div style="position: absolute; background-color: blue;"></div>
-
             </div>
         </div>
-        <div id="gameOver">Tie</div>
+
+        <div id="gameOver">
+            <div id="gameOverText">Tie</div>
+            <button id="restartBtn">Restart</button>
+        </div>
+
+        <div id="startScreen">
+            <h1>Fighting Game</h1>
+
+            <div class="controls">
+                <div>
+                    <h2>Player 1</h2>
+                    <p>A / D: move</p>
+                    <p>W: jump</p>
+                    <p>S: attack</p>
+                </div>
+                <div>
+                    <h2>Player 2</h2>
+                    <p>Left / Right: move</p>
+                    <p>Up: jump</p>
+                    <p>Down: attack</p>
+                </div>
+            </div>
+
+            <button id="startBtn">Start</button>
+        </div>
+
         <canvas></canvas>
     </div>
-    
-    <!-- <script src="js/classes.js"></script>  -->
-   <script type="module" src="js/index.js"></script>
 
-
+    <script type="module" src="js/index.js"></script>
 
 </body>
 

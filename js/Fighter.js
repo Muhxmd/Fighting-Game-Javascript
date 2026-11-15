@@ -1,4 +1,3 @@
-
 import Sprite from "./Sprites.js";
 
 export default class Fighter extends Sprite {
@@ -25,6 +24,8 @@ export default class Fighter extends Sprite {
         this.width = 130;
         this.height = 490;
         this.isAttacking = false;
+        this.facingLeft = false;
+        this.baseAttackOffsetX = attackBox.offset.x;
 
         this.attackbox = {
             position: {
@@ -42,7 +43,7 @@ export default class Fighter extends Sprite {
         this.frameElapsed = 0;
         this.frameHold = 10;
         this.sprites = sprites;
-        this.dead = false
+        this.dead = false;
 
         for (const sprite in this.sprites) {
             this.sprites[sprite].image = new Image();
@@ -64,20 +65,17 @@ export default class Fighter extends Sprite {
         if (this.facingLeft) {
             this.ctx.save();
             this.ctx.scale(-1, 1);
-
             this.ctx.drawImage(
                 this.image,
                 this.frameCurrent * (this.image.width / this.framesMax),
                 0,
                 this.image.width / this.framesMax,
                 this.image.height,
-                -this.position.x -
-                    (this.image.width / this.framesMax) * this.scale,
+                -this.position.x - this.offset.x - this.width,
                 this.position.y - this.offset.y,
                 (this.image.width / this.framesMax) * this.scale,
                 this.image.height * this.scale
             );
-
             this.ctx.restore();
         } else {
             super.draw();
@@ -86,13 +84,25 @@ export default class Fighter extends Sprite {
 
     update() {
         this.draw();
-        if(!this.dead)
-        this.animateFrame();
 
-        // ATTACK BOX
+        // FREEZE ON LAST DEATH FRAME
+        if (
+            this.health <= 0 &&
+            this.image === this.sprites.death.image &&
+            this.frameCurrent >= this.sprites.death.framesMax - 1
+        ) {
+            this.dead = true;
+        }
 
-        this.attackbox.position.x =
-            this.position.x + this.attackbox.offset.x;
+        if (!this.dead) {
+            this.animateFrame();
+        }
+
+        // ATTACK BOX (mirrored when facing left)
+
+        this.attackbox.position.x = this.facingLeft
+            ? this.position.x + this.width - this.baseAttackOffsetX - this.attackbox.width
+            : this.position.x + this.baseAttackOffsetX;
 
         this.attackbox.position.y =
             this.position.y + this.attackbox.offset.y;
@@ -104,6 +114,13 @@ export default class Fighter extends Sprite {
         //     this.attackbox.width,
         //     this.attackbox.height
         // );
+
+        // STOP MOVEMENT AFTER DEATH
+        if (this.dead || this.health <= 0) {
+            this.velocity.x = 0;
+            this.velocity.y = 0;
+            return;
+        }
 
         this.position.y += this.velocity.y;
         this.position.x += this.velocity.x;
@@ -130,13 +147,21 @@ export default class Fighter extends Sprite {
     }
 
     attack() {
+        if (this.dead || this.health <= 0) return;
+
         this.switchSprite('attack1');
         this.isAttacking = true;
     }
 
     takeHit() {
         if (this.health <= 0) {
-            this.switchSprite('death');
+            if (this.image !== this.sprites.death.image) {
+                this.isAttacking = false;
+                this.image = this.sprites.death.image;
+                this.framesMax = this.sprites.death.framesMax;
+                this.frameCurrent = 0;
+                this.frameElapsed = 0;
+            }
         } else {
             this.switchSprite('takeHit');
         }
@@ -144,22 +169,30 @@ export default class Fighter extends Sprite {
 
     switchSprite(sprite) {
 
+        // DEATH ANIMATION PROTECTION
         if (this.image === this.sprites.death.image) {
-            if(this.frameCurrent === this.sprites.death.framesMax -1)
-            this.dead = true
-            return
-        };
+            if (
+                this.frameCurrent >=
+                this.sprites.death.framesMax - 1
+            ) {
+                this.dead = true;
+            }
 
+            return;
+        }
+
+        // ATTACK ANIMATION PROTECTION
         if (
             this.image === this.sprites.attack1.image &&
             this.frameCurrent <
-                this.sprites.attack1.framesMax - 1
+            this.sprites.attack1.framesMax - 1
         ) return;
 
+        // TAKE HIT ANIMATION PROTECTION
         if (
             this.image === this.sprites.takeHit.image &&
             this.frameCurrent <
-                this.sprites.takeHit.framesMax - 1
+            this.sprites.takeHit.framesMax - 1
         ) return;
 
         switch (sprite) {
@@ -216,6 +249,7 @@ export default class Fighter extends Sprite {
                     this.image = this.sprites.death.image;
                     this.framesMax = this.sprites.death.framesMax;
                     this.frameCurrent = 0;
+                    this.frameElapsed = 0;
                 }
                 break;
         }
