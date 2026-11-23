@@ -25,6 +25,7 @@ export default class Fighter extends Sprite {
         this.height = 490;
         this.isAttacking = false;
         this.facingLeft = false;
+        this.isBlocking = false;
         this.baseAttackOffsetX = attackBox.offset.x;
 
         this.attackbox = {
@@ -147,7 +148,7 @@ export default class Fighter extends Sprite {
     }
 
     attack() {
-        if (this.dead || this.health <= 0) return;
+        if (this.dead || this.health <= 0 || this.isBlocking) return;
 
         this.switchSprite('attack1');
         this.isAttacking = true;
@@ -224,6 +225,14 @@ export default class Fighter extends Sprite {
                 if (this.image !== this.sprites.fall.image) {
                     this.image = this.sprites.fall.image;
                     this.framesMax = this.sprites.fall.framesMax;
+                    this.frameCurrent = 0;
+                }
+                break;
+
+            case 'block':
+                if (this.image !== this.sprites.block.image) {
+                    this.image = this.sprites.block.image;
+                    this.framesMax = this.sprites.block.framesMax;
                     this.frameCurrent = 0;
                 }
                 break;
