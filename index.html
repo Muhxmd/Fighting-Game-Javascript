@@ -30,9 +30,16 @@
             <div id="gameOverText">Tie</div>
             <button id="restartBtn">Restart</button>
         </div>
+        <div id="menuScreen" class="screen">
+            <h1>Fighting Game</h1>
 
-        <div id="startScreen">
-            <h1>Fighting Arena</h1>
+            <div class="menuButtons">
+                <button class="menuBtn" id="arcadeBtn">Arcade <span>vs CPU</span></button>
+                <button class="menuBtn" id="versusBtn">1 vs 1 <span>with a friend</span></button>
+                <button class="menuBtn" id="onlineBtn">Online <span>play over the internet</span></button>
+            </div>
+
+            <p id="menuNote"></p>
 
             <div class="controls">
                 <div>
@@ -40,21 +47,63 @@
                     <p>A / D: move</p>
                     <p>W: jump</p>
                     <p>S: attack</p>
-                    <p>E: Block</p>
+                    <p>E: block</p>
                 </div>
                 <div>
                     <h2>Player 2</h2>
                     <p>Left / Right: move</p>
                     <p>Up: jump</p>
                     <p>Down: attack</p>
-                    <p> / : Block</p>
+                    <p>/: block</p>
                 </div>
             </div>
+        </div>
 
-            <div class="modes">
-    <button class="modeBtn" id="arcadeBtn">Arcade (vs CPU)</button>
-    <button class="modeBtn" id="versusBtn">1 vs 1</button>
-</div>
+        <div id="selectScreen" class="screen">
+            <h1 id="selectTitle">Choose your fighter</h1>
+            <div id="cardList"></div>
+            <button id="backBtn" class="backBtn">Back</button>
+        </div>
+
+           <div id="onlineScreen" class="screen">
+            <h1>Online</h1>
+            <div class="menuButtons">
+                <button class="menuBtn" id="hostBtn">Host a game <span>you create a room code</span></button>
+                <button class="menuBtn" id="joinBtn">Join a game <span>you paste a room code</span></button>
+            </div>
+            <button id="onlineBackBtn" class="backBtn">Back</button>
+        </div>
+
+        <div id="hostScreen" class="screen">
+            <h1>Host a game</h1>
+            <div class="codeStep">
+                <p>1. Send this room code to your friend</p>
+                <textarea id="hostCode" readonly placeholder="Creating code..."></textarea>
+                <button id="copyHostBtn" class="smallBtn">Copy</button>
+            </div>
+            <div class="codeStep">
+                <p>2. Paste the reply code your friend sends back</p>
+                <textarea id="hostReply" placeholder="Paste reply code here"></textarea>
+                <button id="hostConnectBtn" class="smallBtn">Connect</button>
+            </div>
+            <p id="hostStatus" class="status"></p>
+            <button id="hostBackBtn" class="backBtn">Back</button>
+        </div>
+
+        <div id="joinScreen" class="screen">
+            <h1>Join a game</h1>
+            <div class="codeStep">
+                <p>1. Paste the room code your friend sent you</p>
+                <textarea id="joinRoom" placeholder="Paste room code here"></textarea>
+                <button id="joinCreateBtn" class="smallBtn">Create reply code</button>
+            </div>
+            <div class="codeStep">
+                <p>2. Send this reply code back to your friend</p>
+                <textarea id="joinReply" readonly placeholder="Your reply code appears here"></textarea>
+                <button id="copyJoinBtn" class="smallBtn">Copy</button>
+            </div>
+            <p id="joinStatus" class="status"></p>
+            <button id="joinBackBtn" class="backBtn">Back</button>
         </div>
 
         <canvas></canvas>

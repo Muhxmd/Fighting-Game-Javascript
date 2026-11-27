@@ -14,7 +14,9 @@ export default class Fighter extends Sprite {
         sprites,
         gravity = 0.5,
         attackBox = { offset: {}, width: undefined, height: undefined },
-        frameHold = 5
+        frameHold = 5,
+        hitFrame = 2,
+        facesRight = true
     }) {
         super({ ctx, position, imageSrc, scale, framesMax, offset });
 
@@ -26,6 +28,8 @@ export default class Fighter extends Sprite {
         this.isAttacking = false;
         this.facingLeft = false;
         this.isBlocking = false;
+        this.hitFrame = hitFrame;
+        this.facesRight = facesRight;
         this.baseAttackOffsetX = attackBox.offset.x;
 
         this.attackbox = {
@@ -166,6 +170,23 @@ export default class Fighter extends Sprite {
         } else {
             this.switchSprite('takeHit');
         }
+    }
+
+    // ONLINE: which animation is playing right now? ("idle", "run", "block"...)
+    spriteName() {
+        for (const name in this.sprites) {
+            if (this.sprites[name].image === this.image) return name;
+        }
+        return 'idle';
+    }
+
+    // ONLINE: show a given animation frame (the guest uses this to copy the host)
+    setSpriteByName(name, frame) {
+        const s = this.sprites[name];
+        if (!s) return;
+        this.image = s.image;
+        this.framesMax = s.framesMax;
+        this.frameCurrent = frame;
     }
 
     switchSprite(sprite) {
