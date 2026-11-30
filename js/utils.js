@@ -1,3 +1,4 @@
+// utils.js: hit detection, the timer, and the winner screen
 
 export function rectangularCollision({ rectangle1, rectangle2 }) {
     return (
@@ -9,40 +10,41 @@ export function rectangularCollision({ rectangle1, rectangle2 }) {
 }
 
 let timer = 60;
-let timeId;
+let timerId;
 
+// show the game-over screen with the winner
 export function findWinner({ player, enemy }) {
-    clearTimeout(timeId);
+    clearTimeout(timerId);
 
-    const gameOverEl = document.querySelector('#gameOver');
-    const textEl = document.querySelector('#gameOverText');
-    gameOverEl.style.display = "flex";
+    const overlay = document.querySelector('#gameOver');
+    const text = document.querySelector('#gameOverText');
+    overlay.style.display = 'flex';
 
     if (player.health === enemy.health) {
-        textEl.innerHTML = 'Tie';
+        text.innerHTML = 'Tie';
     } else if (player.health > enemy.health) {
-        textEl.innerHTML = 'Player 1 wins';
+        text.innerHTML = 'Player 1 wins';
     } else {
-        textEl.innerHTML = 'Player 2 wins';
+        text.innerHTML = 'Player 2 wins';
     }
 }
 
+// count down from 60. When it reaches 0, tell the game and show the winner.
 export function decreaseTimer({ player, enemy, onTimeUp }) {
-
-    // STOP TIMER WHEN EITHER FIGHTER DIES
+    // stop the clock if somebody already died
     if (player.health <= 0 || enemy.health <= 0) {
-        clearTimeout(timeId);
+        clearTimeout(timerId);
         return;
     }
 
     if (timer > 0) {
-        timeId = setTimeout(() => decreaseTimer({ player, enemy, onTimeUp }), 1000);
+        timerId = setTimeout(() => decreaseTimer({ player, enemy, onTimeUp }), 1000);
         timer--;
-        document.querySelector("#timer").innerHTML = timer;
+        document.querySelector('#timer').innerHTML = timer;
     }
 
     if (timer === 0) {
-        findWinner({ player, enemy });
         if (onTimeUp) onTimeUp();
+        findWinner({ player, enemy });
     }
 }

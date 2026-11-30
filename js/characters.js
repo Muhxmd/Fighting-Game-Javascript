@@ -27,7 +27,7 @@ export const CHARACTERS = {
         offset: { x: 615, y: 396 },
         hitFrame: 2,
         facesRight: false,
-         preview: { x: 62, y: 60 }, 
+        preview: { x: 62, y: 60 },
         sprites: {
             idle: { imageSrc: './images/hero2/Idle.png', framesMax: 4 },
             run: { imageSrc: './images/hero2/Run.png', framesMax: 8 },

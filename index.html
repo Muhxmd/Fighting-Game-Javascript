@@ -7,6 +7,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+
+    <!-- PeerJS: introduces two players using a 4-digit room code (used by the Online mode) -->
+    <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+
     <title>Fighting Game</title>
 </head>
 
@@ -14,6 +18,7 @@
 
     <div class="game">
 
+        <!-- health bars and timer -->
         <div class="hud">
             <div class="bar player-bar">
                 <div id="playerHealth"></div>
@@ -26,10 +31,13 @@
             </div>
         </div>
 
+        <!-- shown when a match ends -->
         <div id="gameOver">
             <div id="gameOverText">Tie</div>
             <button id="restartBtn">Restart</button>
         </div>
+
+        <!-- MAIN MENU -->
         <div id="menuScreen" class="screen">
             <h1>Fighting Game</h1>
 
@@ -59,49 +67,38 @@
             </div>
         </div>
 
+        <!-- CHARACTER SELECT (the cards are built by index.js) -->
         <div id="selectScreen" class="screen">
             <h1 id="selectTitle">Choose your fighter</h1>
             <div id="cardList"></div>
             <button id="backBtn" class="backBtn">Back</button>
         </div>
 
-           <div id="onlineScreen" class="screen">
+        <!-- ONLINE: host or join -->
+        <div id="onlineScreen" class="screen">
             <h1>Online</h1>
             <div class="menuButtons">
-                <button class="menuBtn" id="hostBtn">Host a game <span>you create a room code</span></button>
-                <button class="menuBtn" id="joinBtn">Join a game <span>you paste a room code</span></button>
+                <button class="menuBtn" id="hostBtn">Host a game <span>you get a 4-digit code</span></button>
+                <button class="menuBtn" id="joinBtn">Join a game <span>you type your friend's code</span></button>
             </div>
             <button id="onlineBackBtn" class="backBtn">Back</button>
         </div>
 
+        <!-- ONLINE: the host sees the room code -->
         <div id="hostScreen" class="screen">
             <h1>Host a game</h1>
-            <div class="codeStep">
-                <p>1. Send this room code to your friend</p>
-                <textarea id="hostCode" readonly placeholder="Creating code..."></textarea>
-                <button id="copyHostBtn" class="smallBtn">Copy</button>
-            </div>
-            <div class="codeStep">
-                <p>2. Paste the reply code your friend sends back</p>
-                <textarea id="hostReply" placeholder="Paste reply code here"></textarea>
-                <button id="hostConnectBtn" class="smallBtn">Connect</button>
-            </div>
+            <p class="hint">Your room code</p>
+            <div id="roomCode">----</div>
             <p id="hostStatus" class="status"></p>
             <button id="hostBackBtn" class="backBtn">Back</button>
         </div>
 
+        <!-- ONLINE: the guest types the room code -->
         <div id="joinScreen" class="screen">
             <h1>Join a game</h1>
-            <div class="codeStep">
-                <p>1. Paste the room code your friend sent you</p>
-                <textarea id="joinRoom" placeholder="Paste room code here"></textarea>
-                <button id="joinCreateBtn" class="smallBtn">Create reply code</button>
-            </div>
-            <div class="codeStep">
-                <p>2. Send this reply code back to your friend</p>
-                <textarea id="joinReply" readonly placeholder="Your reply code appears here"></textarea>
-                <button id="copyJoinBtn" class="smallBtn">Copy</button>
-            </div>
+            <p class="hint">Type your friend's room code</p>
+            <input id="joinCode" maxlength="4" inputmode="numeric" placeholder="0000" autocomplete="off">
+            <button id="joinGoBtn" class="menuBtn joinBtn">Join</button>
             <p id="joinStatus" class="status"></p>
             <button id="joinBackBtn" class="backBtn">Back</button>
         </div>

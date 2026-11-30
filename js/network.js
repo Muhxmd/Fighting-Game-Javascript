@@ -1,14 +1,30 @@
-// network.js: peer-to-peer connection using only built-in WebRTC
+// network.js: peer-to-peer connection using PeerJS.
+// PeerJS Cloud (a free service) only introduces the two players to each other
+// using a short room code. After that, the game data flows directly between them.
 
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+// every room code lives under this prefix so it can't clash with other apps
+const PREFIX = 'fighting-game-';
 
-export function createNetwork({ onOpen = () => { }, onMessage = () => { }, onClose = () => { } } = {}) {
-    const pc = new RTCPeerConnection(ICE);
-
-    let reliable = null;   // "events" channel: nothing gets lost (attacks, game over...)
-    let fast = null;       // "state" channel: fast, may drop old packets (positions)
-    let opened = 0;        // how many of the 2 channels are open
+export function createNetwork({
+    onOpen = () => { },
+    onMessage = () => { },
+    onClose = () => { },
+    peerOptions = {}
+} = {}) {
+    let peer = null;           // our PeerJS object
+    let reliable = null;       // "events" connection: nothing gets lost (attacks, game over...)
+    let fast = null;           // "state" connection: fast, may arrive out of order (positions)
+    let opened = 0;            // how many of the 2 connections are open
+    let isOpen = false;        // true once both are open
+    let guestId = null;        // host: the one player who is allowed to join
     let closedOnce = false;
+    let pending = null;        // joinRoom() waits on this until both connections are open
+    let needsWelcome = false;  // guest: only "connected" once the host says welcome
+    let bothOpen = false;      // both connections are open
+    let welcomed = false;      // guest: the host said welcome
+
+    // debug: 0 = silent, 1 = errors only, 3 = everything (shows up in the console)
+    const options = { debug: 1, ...peerOptions };
 
     function closed() {
         if (closedOnce) return;
@@ -16,94 +32,150 @@ export function createNetwork({ onOpen = () => { }, onMessage = () => { }, onClo
         onClose();
     }
 
-    // listen to a channel: count when it opens, forward its messages
-    function watch(channel) {
-        channel.onmessage = (e) => {
-            const msg = JSON.parse(e.data);
+    // everything is ready: tell the game we are connected
+    function ready() {
+        if (isOpen) return;
+        isOpen = true;
+
+        // host: welcome the guest (the guest waits for this before it counts as connected)
+        if (!needsWelcome && reliable && reliable.open) reliable.send({ t: '_welcome' });
+
+        if (pending) { pending.resolve(); pending = null; }
+        onOpen();
+    }
+
+    // listen to one connection: count when it opens, forward its messages
+    function watch(conn) {
+        if (conn.label === 'events') reliable = conn;
+        else fast = conn;
+
+        conn.on('data', (msg) => {
+            if (msg.t === '_welcome') {                 // guest: the host accepted us
+                welcomed = true;
+                if (bothOpen) ready();
+                return;
+            }
+            if (msg.t === '_full') {                    // guest: the room already has a player
+                if (pending) { pending.reject({ type: 'room-full' }); pending = null; }
+                return;
+            }
             onMessage(msg.t, msg.d);
-        };
-        channel.onclose = closed;
+        });
+        conn.on('close', closed);
+        conn.on('error', () => { });          // problems are reported through "close"
 
         const markOpen = () => {
             opened++;
-            if (opened === 2) onOpen();   // both channels ready = connected
+            if (opened === 2) {               // both connections open
+                bothOpen = true;
+                if (!needsWelcome || welcomed) ready();
+            }
         };
-        if (channel.readyState === 'open') markOpen();
-        else channel.onopen = markOpen;
+        if (conn.open) markOpen();
+        else conn.on('open', markOpen);
     }
 
-    // wait until the browser has collected all its network addresses
-    function waitForIce() {
-        return new Promise((resolve) => {
-            if (pc.iceGatheringState === 'complete') return resolve();
-            pc.addEventListener('icegatheringstatechange', () => {
-                if (pc.iceGatheringState === 'complete') resolve();
+    // connect to the PeerJS Cloud and get an id (a specific id for hosts, a random one for guests)
+    function openPeer(id) {
+        return new Promise((resolve, reject) => {
+            if (typeof Peer === 'undefined') {
+                reject({ type: 'no-peerjs', message: 'PeerJS did not load. Check the script tag in index.html and your internet.' });
+                return;
+            }
+
+            let ready = false;
+            const p = id ? new Peer(id, options) : new Peer(options);
+            peer = p;
+
+            // if the server never answers, don't wait forever
+            const timer = setTimeout(() => {
+                if (ready) return;
+                try { p.destroy(); } catch (e) { /* ignore */ }
+                reject({ type: 'timeout', message: 'The game server did not answer.' });
+            }, 8000);
+
+            p.on('open', () => { ready = true; clearTimeout(timer); resolve(); });
+
+            p.on('error', (err) => {
+                if (!ready) { clearTimeout(timer); reject(err); return; }
+                // after we are ready, errors mean "could not reach that host"
+                if (pending) { pending.reject(err); pending = null; }
             });
-            setTimeout(resolve, 4000);   // don't wait forever
         });
     }
 
-    // turn a connection description into a text code and back
-    const encode = (desc) => btoa(JSON.stringify(desc));
-    const decode = (code) => JSON.parse(atob(code.trim()));
-
-    pc.onconnectionstatechange = () => {
-        if (['failed', 'closed'].includes(pc.connectionState)) closed();
-    };
+    // host: wait for one guest to connect (they open two connections: events + state)
+    function listenForGuest() {
+        peer.on('connection', (conn) => {
+            if (guestId && conn.peer !== guestId) {   // a second person: tell them the room is full
+                const sayNo = () => {
+                    conn.send({ t: '_full' });
+                    setTimeout(() => conn.close(), 300);
+                };
+                if (conn.open) sayNo();
+                else conn.on('open', sayNo);
+                return;
+            }
+            guestId = conn.peer;
+            watch(conn);
+        });
+    }
 
     return {
-        // HOST, step 1: make the room code
+        // HOST: pick a free 4-digit code and wait for a friend. Returns the code.
         async createRoom() {
-            reliable = pc.createDataChannel('events');
-            watch(reliable);
+            for (let attempt = 0; attempt < 10; attempt++) {
+                const code = String(1000 + Math.floor(Math.random() * 9000));   // 1000 - 9999
 
-            fast = pc.createDataChannel('state', { ordered: false, maxRetransmits: 0 });
+                try {
+                    await openPeer(PREFIX + code);
+                } catch (err) {
+                    if (peer) peer.destroy();
+                    if (err && err.type === 'unavailable-id') continue;       // code taken: try another
+                    throw err;
+                }
+
+                listenForGuest();
+                return code;
+            }
+            throw new Error('Could not find a free room code.');
+        },
+
+        // GUEST: connect to the host with that code. Finishes when both connections are open.
+        async joinRoom(code) {
+            needsWelcome = true;
+            await openPeer();
+
+            const hostId = PREFIX + code;
+            reliable = peer.connect(hostId, { label: 'events', reliable: true, serialization: 'json' });
+            fast = peer.connect(hostId, { label: 'state', reliable: false, serialization: 'json' });
+            watch(reliable);
             watch(fast);
 
-            await pc.setLocalDescription(await pc.createOffer());
-            await waitForIce();
-            return encode(pc.localDescription);
+            await new Promise((resolve, reject) => {
+                pending = { resolve, reject };
+                setTimeout(() => {
+                    if (pending) { pending = null; reject(new Error('Timed out.')); }
+                }, 10000);
+            });
         },
 
-        // GUEST: read the room code, make the reply code
-        async joinRoom(roomCode) {
-            pc.ondatachannel = (e) => {
-                if (e.channel.label === 'events') reliable = e.channel;
-                else fast = e.channel;
-                watch(e.channel);
-            };
-
-            await pc.setRemoteDescription(decode(roomCode));
-            await pc.setLocalDescription(await pc.createAnswer());
-            await waitForIce();
-            return encode(pc.localDescription);
-        },
-
-        // HOST, step 2: read the guest's reply code, which finishes the connection
-        async acceptReply(replyCode) {
-            await pc.setRemoteDescription(decode(replyCode));
-        },
-
-        // reliable message: type is a label like "attack", data is anything
+        // reliable message: type is a label like "input", data is anything
         send(type, data) {
-            if (reliable && reliable.readyState === 'open') {
-                reliable.send(JSON.stringify({ t: type, d: data }));
-            }
+            if (reliable && reliable.open) reliable.send({ t: type, d: data });
         },
 
         // fast message for things that change every frame
         sendState(data) {
-            if (fast && fast.readyState === 'open') {
-                fast.send(JSON.stringify({ t: 'state', d: data }));
-            }
+            if (fast && fast.open) fast.send({ t: 'state', d: data });
         },
 
         isConnected() {
-            return opened === 2;
+            return isOpen && !closedOnce;
         },
 
         close() {
-            pc.close();
+            if (peer) peer.destroy();
         }
     };
 }

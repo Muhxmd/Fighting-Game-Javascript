@@ -1,9 +1,19 @@
+// Sprites.js: draws one picture (or one animated strip of frames)
+
 export default class Sprite {
-    constructor({ ctx, position, imageSrc, scale = 1, framesMax = 1, offset = { x: 0, y: 0 }, frameHold = 25 }) {
+    constructor({
+        ctx,
+        position,
+        imageSrc,
+        scale = 1,
+        framesMax = 1,
+        offset = { x: 0, y: 0 },
+        frameHold = 5
+    }) {
         this.ctx = ctx;
         this.position = position;
-        this.width = 100;
-        this.height = 250;
+        this.width = 50;
+        this.height = 150;
         this.image = new Image();
         this.image.src = imageSrc;
         this.scale = scale;
@@ -15,8 +25,6 @@ export default class Sprite {
     }
 
     draw() {
-        if (!this.ctx) return;
-        // skip images that are still loading or failed to load
         if (!this.image.complete || this.image.naturalWidth === 0) return;
 
         this.ctx.drawImage(
@@ -25,7 +33,6 @@ export default class Sprite {
             0,
             this.image.width / this.framesMax,
             this.image.height,
-
             this.position.x - this.offset.x,
             this.position.y - this.offset.y,
             (this.image.width / this.framesMax) * this.scale,
@@ -33,14 +40,11 @@ export default class Sprite {
         );
     }
 
+    // move to the next frame of the strip every "frameHold" game frames
     animateFrame() {
-        if (this.framesMax <= 1) return;
-
         this.frameElapsed++;
 
-        if (this.frameElapsed >= this.frameHold) {
-            this.frameElapsed = 0;
-
+        if (this.frameElapsed % this.frameHold === 0) {
             if (this.frameCurrent < this.framesMax - 1) {
                 this.frameCurrent++;
             } else {

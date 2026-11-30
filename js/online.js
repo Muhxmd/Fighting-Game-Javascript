@@ -1,8 +1,27 @@
-// online.js: the Online menu screens (host / join) and the connection steps
+// online.js: the Online menu screens.
+// The host gets a 4-digit room code. The guest types it in.
 import { createNetwork } from './network.js';
 
-export function setupOnline({ showScreen, onConnected, onMessage, onClose, doc = document }) {
+export function setupOnline({ showScreen, onConnected, onMessage, onClose, peerOptions = {}, doc = document }) {
     const $ = (id) => doc.getElementById(id);
+
+    // if index.html is missing a piece of the Online screens, say which one
+    const required = ['onlineBtn', 'onlineBackBtn', 'hostBtn', 'hostBackBtn', 'hostStatus', 'roomCode',
+        'joinBtn', 'joinCode', 'joinGoBtn', 'joinBackBtn', 'joinStatus'];
+    const missing = required.filter((id) => !$(id));
+    if (missing.length) {
+        const text = 'The Online screens in index.html are missing these ids: ' + missing.join(', ');
+        console.error(text);
+        if ($('onlineBtn')) $('onlineBtn').addEventListener('click', () => alert(text));
+        return { getNet: () => null, getRole: () => null, leave: () => { } };
+    }
+
+    // a short note about what went wrong, to show on screen
+    const why = (e) => {
+        console.error('[online]', e);
+        const reason = e && (e.type || e.message);
+        return reason ? ' (' + reason + ')' : '';
+    };
 
     let net = null;       // the current connection
     let role = null;      // 'host' or 'guest'
@@ -18,6 +37,7 @@ export function setupOnline({ showScreen, onConnected, onMessage, onClose, doc =
         role = newRole;
 
         const mine = createNetwork({
+            peerOptions,
             onOpen: () => {
                 if (net !== mine) return;
                 setStatus('Connected!');
@@ -25,7 +45,6 @@ export function setupOnline({ showScreen, onConnected, onMessage, onClose, doc =
                 onConnected(role, mine);
             },
             onMessage: (type, data) => {
-                console.log({type, data})
                 if (net !== mine) return;
                 if (type === 'hello') {
                     setStatus('Connected! Your friend is the ' + data + '.');
@@ -50,21 +69,6 @@ export function setupOnline({ showScreen, onConnected, onMessage, onClose, doc =
         if (old) old.close();
     }
 
-    // copy the text of a box to the clipboard
-    function copyFrom(boxId, btn) {
-        const box = $(boxId);
-        if (!box.value) return;
-        box.select();
-        try {
-            if (navigator.clipboard) navigator.clipboard.writeText(box.value);
-            else doc.execCommand('copy');
-        } catch (e) { /* the text is selected, so Ctrl+C still works */ }
-
-        const old = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(() => { btn.textContent = old; }, 1500);
-    }
-
     // ---------- menu -> online ----------
 
     $('onlineBtn').addEventListener('click', () => showScreen('online'));
@@ -74,30 +78,18 @@ export function setupOnline({ showScreen, onConnected, onMessage, onClose, doc =
 
     $('hostBtn').addEventListener('click', async () => {
         showScreen('host');
-        $('hostCode').value = '';
-        $('hostReply').value = '';
-        setStatus('Creating your room code...');
+        $('roomCode').textContent = '----';
+        setStatus('Creating your room...');
 
         const mine = start('host');
         try {
             const code = await mine.createRoom();
             if (net !== mine) return;
-            $('hostCode').value = code;
-            setStatus('Send the room code to your friend, then paste their reply code below.');
+            $('roomCode').textContent = code;
+            setStatus('Tell your friend this code. Waiting for them to join...');
         } catch (e) {
-            setStatus('Could not create a room code. Try again.');
-        }
-    });
-
-    $('copyHostBtn').addEventListener('click', () => copyFrom('hostCode', $('copyHostBtn')));
-
-    $('hostConnectBtn').addEventListener('click', async () => {
-        if (!net || !$('hostReply').value.trim()) return;
-        setStatus('Connecting...');
-        try {
-            await net.acceptReply($('hostReply').value);
-        } catch (e) {
-            setStatus("That reply code didn't work. Make sure you copied all of it.");
+            if (net !== mine) return;
+            setStatus("Couldn't reach the game server" + why(e) + ". Check your internet and try again.");
         }
     });
 
@@ -107,27 +99,40 @@ export function setupOnline({ showScreen, onConnected, onMessage, onClose, doc =
 
     $('joinBtn').addEventListener('click', () => {
         showScreen('join');
-        $('joinRoom').value = '';
-        $('joinReply').value = '';
-        setStatus('Paste the room code your friend sent you.');
-        start('guest');
+        $('joinCode').value = '';
+        setStatus('Type the 4-digit code your friend gives you.');
+        $('joinCode').focus();
     });
 
-    $('joinCreateBtn').addEventListener('click', async () => {
-        if (!net || !$('joinRoom').value.trim()) return;
-        const mine = net;
-        setStatus('Creating your reply code...');
-        try {
-            const code = await mine.joinRoom($('joinRoom').value);
-            if (net !== mine) return;
-            $('joinReply').value = code;
-            setStatus('Send this reply code back to your friend, then wait for the connection.');
-        } catch (e) {
-            setStatus("That room code didn't work. Make sure you copied all of it.");
+    // only digits, at most 4
+    $('joinCode').addEventListener('input', () => {
+        $('joinCode').value = $('joinCode').value.replace(/\D/g, '').slice(0, 4);
+    });
+    $('joinCode').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') join();
+    });
+    $('joinGoBtn').addEventListener('click', join);
+
+    async function join() {
+        const code = $('joinCode').value;
+        if (code.length !== 4) {
+            setStatus('Type all 4 digits.');
+            return;
         }
-    });
 
-    $('copyJoinBtn').addEventListener('click', () => copyFrom('joinReply', $('copyJoinBtn')));
+        const mine = start('guest');
+        setStatus('Connecting...');
+        try {
+            await mine.joinRoom(code);      // finishes when both connections are open
+        } catch (e) {
+            if (net !== mine) return;
+            leave();
+            let message = "Couldn't connect" + why(e) + ". Check the code and try again.";
+            if (e && e.type === 'peer-unavailable') message = 'No game found with that code.';
+            if (e && e.type === 'room-full') message = 'That room is already full.';
+            setStatus(message);
+        }
+    }
 
     $('joinBackBtn').addEventListener('click', () => { leave(); showScreen('online'); });
 
