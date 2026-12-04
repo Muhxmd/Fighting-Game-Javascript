@@ -214,38 +214,29 @@ function runCPU() {
 
 // ANIMATION
 
-function animate() {
-    window.requestAnimationFrame(animate);
 
-    ctx.fillStyle = "black";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // ONLINE GUEST: no game rules run here, we only draw what the host sends
+function gameFrame() {
+    // ONLINE GUEST: the host controls the game.
+    // The guest only receives and displays the latest state.
     if (online && !isHost && gameStarted) {
-        background.update();
-        shop.update();
-        player.draw();
-        enemy.draw();
         return;
     }
 
     // FACE EACH OTHER
-    // "wantsLeft" = which way this fighter SHOULD look.
-    // It is flipped only when that differs from the way its artwork already looks.
     const playerWantsLeft = player.position.x > enemy.position.x;
+
     if (!player.dead && player.health > 0) {
         player.facingLeft = playerWantsLeft === player.facesRight;
     }
+
     if (!enemy.dead && enemy.health > 0) {
         enemy.facingLeft = !playerWantsLeft === enemy.facesRight;
     }
 
-    background.update();
-    shop.update();
     player.update();
     enemy.update();
 
-    // release held keys when the game is over
+    // RELEASE HELD KEYS WHEN THE GAME IS OVER
     if (gameOver) {
         keys.a.pressed = false;
         keys.d.pressed = false;
@@ -255,12 +246,10 @@ function animate() {
         keys.slash.pressed = false;
     }
 
-    // CPU decides what to do this frame (Arcade mode only)
+    // CPU
     if (cpuMode && gameStarted && !gameOver) runCPU();
 
-    // BLOCKING: only while the block key is held, on the ground,
-    // and not in the middle of an attack or a hit reaction
-
+    // BLOCKING
     player.isBlocking =
         keys.e.pressed &&
         !player.dead &&
@@ -278,7 +267,6 @@ function animate() {
         enemy.image !== enemy.sprites.takeHit.image;
 
     // PLAYER MOVEMENT
-
     player.velocity.x = 0;
 
     if (!player.dead && player.health > 0) {
@@ -291,7 +279,6 @@ function animate() {
         }
 
         if (player.isBlocking) {
-            // keep the shield up, even while walking
             player.switchSprite('block');
         } else {
             if (keys.a.pressed || keys.d.pressed) {
@@ -309,7 +296,6 @@ function animate() {
     }
 
     // ENEMY MOVEMENT
-
     enemy.velocity.x = 0;
 
     if (!enemy.dead && enemy.health > 0) {
@@ -338,8 +324,7 @@ function animate() {
         }
     }
 
-    // DETECT COLLISION (player hits enemy)
-
+    // PLAYER ATTACK COLLISION
     if (
         rectangularCollision({ rectangle1: player, rectangle2: enemy }) &&
         player.isAttacking &&
@@ -348,17 +333,14 @@ function animate() {
     ) {
         player.isAttacking = false;
 
-        // only deal damage if the enemy is NOT blocking
         if (!enemy.isBlocking) {
             enemy.health = Math.max(0, enemy.health - 20);
-
             enemy.takeHit();
             playSound(hitSound);
 
             document.querySelector('#enemyHealth').style.width =
                 enemy.health + "%";
 
-            // STOP TIMER WHEN ENEMY DIES
             if (enemy.health === 0) {
                 playSound(deathSound);
                 gameOver = true;
@@ -367,14 +349,12 @@ function animate() {
         }
     }
 
-    // IF PLAYER MISSES
-
+    // PLAYER MISSES
     if (player.isAttacking && player.frameCurrent === player.hitFrame) {
         player.isAttacking = false;
     }
 
-    // ENEMY ATTACK COLLISION (enemy hits player)
-
+    // ENEMY ATTACK COLLISION
     if (
         rectangularCollision({ rectangle1: enemy, rectangle2: player }) &&
         enemy.isAttacking &&
@@ -383,17 +363,14 @@ function animate() {
     ) {
         enemy.isAttacking = false;
 
-        // only deal damage if the player is NOT blocking
         if (!player.isBlocking) {
             player.health = Math.max(0, player.health - 20);
-
             player.takeHit();
             playSound(hitSound);
 
             document.querySelector('#playerHealth').style.width =
                 player.health + "%";
 
-            // STOP TIMER WHEN PLAYER DIES
             if (player.health === 0) {
                 playSound(deathSound);
                 gameOver = true;
@@ -402,17 +379,59 @@ function animate() {
         }
     }
 
-    // IF ENEMY MISSES
-
+    // ENEMY MISSES
     if (enemy.isAttacking && enemy.frameCurrent === enemy.hitFrame) {
         enemy.isAttacking = false;
     }
-
-    // ONLINE HOST: send the guest a picture of the game, every frame
-    if (online && isHost && gameStarted) sendState();
 }
 
-animate();
+function renderFrame() {
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    background.update();
+    shop.update();
+
+    player.draw();
+    enemy.draw();
+}
+
+// FIXED 60 FPS GAME LOOP
+const STEP = 1000 / 60;
+
+let lastTime = 0;
+let accumulator = 0;
+
+function animate(now) {
+    window.requestAnimationFrame(animate);
+
+    if (lastTime === 0) {
+        lastTime = now;
+        renderFrame();
+        return;
+    }
+
+    const elapsed = Math.min(now - lastTime, 250);
+    lastTime = now;
+
+    accumulator += elapsed;
+
+    while (accumulator >= STEP) {
+        gameFrame();
+        accumulator -= STEP;
+    }
+
+    renderFrame();
+
+    // ONLINE HOST: send state separately from rendering
+    if (online && isHost && gameStarted) {
+        sendState();
+    }
+}
+
+window.requestAnimationFrame(animate);
+
+
 
 // KEYDOWN
 

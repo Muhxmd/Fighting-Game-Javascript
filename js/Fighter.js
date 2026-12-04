@@ -87,69 +87,61 @@ export default class Fighter extends Sprite {
         }
     }
 
-    update() {
-        this.draw();
+update(deltaTime = 1000 / 60) {
+    // Convert elapsed time into a 60 FPS time scale
+    const timeScale = Math.min(deltaTime / (1000 / 60), 6);
 
-        // FREEZE ON LAST DEATH FRAME
-        if (
-            this.health <= 0 &&
-            this.image === this.sprites.death.image &&
-            this.frameCurrent >= this.sprites.death.framesMax - 1
-        ) {
-            this.dead = true;
-        }
-
-        if (!this.dead) {
-            this.animateFrame();
-        }
-
-        // ATTACK BOX (mirrored when facing left)
-
-        this.attackbox.position.x = this.facingLeft
-            ? this.position.x + this.width - this.baseAttackOffsetX - this.attackbox.width
-            : this.position.x + this.baseAttackOffsetX;
-
-        this.attackbox.position.y =
-            this.position.y + this.attackbox.offset.y;
-
-        // drawing of attack Box
-        // this.ctx.fillRect(
-        //     this.attackbox.position.x,
-        //     this.attackbox.position.y,
-        //     this.attackbox.width,
-        //     this.attackbox.height
-        // );
-
-        // STOP MOVEMENT AFTER DEATH
-        if (this.dead || this.health <= 0) {
-            this.velocity.x = 0;
-            this.velocity.y = 0;
-            return;
-        }
-
-        this.position.y += this.velocity.y;
-        this.position.x += this.velocity.x;
-
-        if (this.position.x < 0) {
-            this.position.x = 0;
-        }
-
-        if (this.position.x + this.width > this.canvas.width) {
-            this.position.x = this.canvas.width - this.width;
-        }
-
-        const groundY = this.canvas.height - 122;
-
-        if (
-            this.position.y + this.height + this.velocity.y >=
-            groundY
-        ) {
-            this.velocity.y = 0;
-            this.position.y = groundY - this.height;
-        } else {
-            this.velocity.y += this.gravity;
-        }
+    // FREEZE ON LAST DEATH FRAME
+    if (
+        this.health <= 0 &&
+        this.image === this.sprites.death.image &&
+        this.frameCurrent >= this.sprites.death.framesMax - 1
+    ) {
+        this.dead = true;
     }
+
+    if (!this.dead) {
+        this.animateFrame();
+    }
+
+    // ATTACK BOX (mirrored when facing left)
+    this.attackbox.position.x = this.facingLeft
+        ? this.position.x + this.width - this.baseAttackOffsetX - this.attackbox.width
+        : this.position.x + this.baseAttackOffsetX;
+
+    this.attackbox.position.y =
+        this.position.y + this.attackbox.offset.y;
+
+    // STOP MOVEMENT AFTER DEATH
+    if (this.dead || this.health <= 0) {
+        this.velocity.x = 0;
+        this.velocity.y = 0;
+        return;
+    }
+
+    // MOVEMENT — adjusted for elapsed time
+    this.position.y += this.velocity.y * timeScale;
+    this.position.x += this.velocity.x * timeScale;
+
+    if (this.position.x < 0) {
+        this.position.x = 0;
+    }
+
+    if (this.position.x + this.width > this.canvas.width) {
+        this.position.x = this.canvas.width - this.width;
+    }
+
+    const groundY = this.canvas.height - 122;
+
+    if (
+        this.position.y + this.height + this.velocity.y * timeScale >= groundY
+    ) {
+        this.velocity.y = 0;
+        this.position.y = groundY - this.height;
+    } else {
+        this.velocity.y += this.gravity * timeScale;
+    }
+}
 
     attack() {
         if (this.dead || this.health <= 0 || this.isBlocking) return;

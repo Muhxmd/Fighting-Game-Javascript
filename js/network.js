@@ -167,7 +167,11 @@ export function createNetwork({
 
         // fast message for things that change every frame
         sendState(data) {
-            if (fast && fast.open) fast.send({ t: 'state', d: data });
+            if (!fast || !fast.open) return;
+            // if the connection is clogged, skip this picture instead of piling them up
+            const dc = fast.dataChannel;
+            if (dc && dc.bufferedAmount > 16000) return;
+            fast.send({ t: 'state', d: data });
         },
 
         isConnected() {
