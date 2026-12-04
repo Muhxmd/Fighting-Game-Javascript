@@ -1,3 +1,4 @@
+
 import Sprite from "./Sprites.js";
 import Fighter from "./Fighter.js";
 import { rectangularCollision, findWinner, decreaseTimer } from "./utils.js";
@@ -15,17 +16,17 @@ ctx.fillRect(0, 0, canvas.width, canvas.height);
 const GROUND_Y = canvas.height - 122;
 const BLOCK_SPEED = 4;
 
-// ONLINE STATE (declared first so everything below can use it)
+// ONLINE STATE
 
-let online = false;        // are we in an online game?
-let isHost = false;        // true = we run the game, false = we only show it
-let net = null;            // the connection to the other player
-let stateSeq = 0;          // host: numbers the pictures it sends
-let lastState = 0;         // guest: the newest picture we have shown
-let overSent = false;      // host: did we already tell the guest the game ended?
-let hostPick = null;       // the host's chosen character
-let guestPick = null;      // the guest's chosen character
-let picked = false;        // did I already choose on the online select screen?
+let online = false;
+let isHost = false;
+let net = null;
+let stateSeq = 0;
+let lastState = 0;
+let overSent = false;
+let hostPick = null;
+let guestPick = null;
+let picked = false;
 
 // SOUNDS
 
@@ -38,16 +39,24 @@ const swordSound = new Audio('./sounds/sword.mp3');
 const hitSound = new Audio('./sounds/hit.mp3');
 const deathSound = new Audio('./sounds/death.mp3');
 
-// names let the host tell the guest which sound to play
-const soundByName = { jump: jumpSound, sword: swordSound, hit: hitSound, death: deathSound };
-const soundNames = new Map(Object.entries(soundByName).map(([name, sound]) => [sound, name]));
+const soundByName = {
+    jump: jumpSound,
+    sword: swordSound,
+    hit: hitSound,
+    death: deathSound
+};
+
+const soundNames = new Map(
+    Object.entries(soundByName).map(([name, sound]) => [sound, name])
+);
 
 function playSound(sound) {
     sound.currentTime = 0;
     sound.play().catch(() => { });
 
-    // online host: the guest hears the same sound
-    if (online && isHost && net) net.send('sfx', soundNames.get(sound));
+    if (online && isHost && net) {
+        net.send('sfx', soundNames.get(sound));
+    }
 }
 
 // BACKGROUND
@@ -78,14 +87,15 @@ const shop = new Sprite({
 function createFighter(characterKey, side) {
     const c = CHARACTERS[characterKey];
 
-    // each fighter needs its OWN copy of the sprite list,
-    // because Fighter attaches an Image to every entry
     const sprites = {};
+
     for (const name in c.sprites) {
         sprites[name] = { ...c.sprites[name] };
     }
 
-    const start = side === 'left' ? { x: 0, y: 0 } : { x: 1500, y: 100 };
+    const start = side === 'left'
+        ? { x: 0, y: 0 }
+        : { x: 1500, y: 100 };
 
     return new Fighter({
         canvas,
@@ -107,8 +117,6 @@ function createFighter(characterKey, side) {
     });
 }
 
-// these two are rebuilt when a match starts (see startMatch below).
-// Until then they are just the fighters you see behind the menu.
 let player = createFighter('ronin', 'left');
 let enemy = createFighter('oni', 'right');
 
@@ -127,23 +135,21 @@ let gameOver = false;
 let gameStarted = false;
 let cpuMode = false;
 
-// CPU playerr
+// CPU
 
 const cpu = {
-    thinkTimer: 0,       // frames until the next decision
-    attackCooldown: 0,   // frames before it may attack again
-    blockTimer: 0,       // frames it keeps its shield up
+    thinkTimer: 0,
+    attackCooldown: 0,
+    blockTimer: 0,
     jumpCooldown: 0,
 
-    // difficulty of the arcade wala
-    reaction: 14,        // lower = faster reactions
-    blockChance: 0.35,   // chance to block when the player swings
-    attackChance: 0.7,   // chance to attack when in range
-    jumpChance: 0.04     // chance to jump on each decision
+    reaction: 14,
+    blockChance: 0.35,
+    attackChance: 0.7,
+    jumpChance: 0.04
 };
 
 function runCPU() {
-    // do nothing if either fighter is down
     if (enemy.dead || enemy.health <= 0 || player.health <= 0) {
         keys.ArrowLeft.pressed = false;
         keys.ArrowRight.pressed = false;
@@ -151,12 +157,10 @@ function runCPU() {
         return;
     }
 
-    // count timers down
     if (cpu.attackCooldown > 0) cpu.attackCooldown--;
     if (cpu.jumpCooldown > 0) cpu.jumpCooldown--;
     if (cpu.thinkTimer > 0) cpu.thinkTimer--;
 
-    // keep the shield up until the block timer runs out
     if (cpu.blockTimer > 0) {
         cpu.blockTimer--;
         keys.slash.pressed = true;
@@ -164,43 +168,54 @@ function runCPU() {
         keys.ArrowRight.pressed = false;
         return;
     }
+
     keys.slash.pressed = false;
 
-    // only decide every few frames, like a human reaction time
     if (cpu.thinkTimer > 0) return;
     cpu.thinkTimer = cpu.reaction;
 
     const playerIsRight = player.position.x > enemy.position.x;
-    const inRange = rectangularCollision({ rectangle1: enemy, rectangle2: player });
+    const inRange = rectangularCollision({
+        rectangle1: enemy,
+        rectangle2: player
+    });
+
     const inDanger =
         player.isAttacking &&
-        rectangularCollision({ rectangle1: player, rectangle2: enemy });
+        rectangularCollision({
+            rectangle1: player,
+            rectangle2: enemy
+        });
 
     keys.ArrowLeft.pressed = false;
     keys.ArrowRight.pressed = false;
 
-    // 1) DEFEND
     if (inDanger && Math.random() < cpu.blockChance) {
         cpu.blockTimer = 35;
         return;
     }
 
     if (!inRange) {
-        // 2) APPROACH
-        if (playerIsRight) keys.ArrowRight.pressed = true;
-        else keys.ArrowLeft.pressed = true;
-    } else if (cpu.attackCooldown === 0 && Math.random() < cpu.attackChance) {
-        // 3) ATTACK
+        if (playerIsRight) {
+            keys.ArrowRight.pressed = true;
+        } else {
+            keys.ArrowLeft.pressed = true;
+        }
+    } else if (
+        cpu.attackCooldown === 0 &&
+        Math.random() < cpu.attackChance
+    ) {
         enemy.attack();
         playSound(swordSound);
         cpu.attackCooldown = 60;
     } else if (Math.random() < 0.2) {
-        // 4) STEP BACK
-        if (playerIsRight) keys.ArrowLeft.pressed = true;
-        else keys.ArrowRight.pressed = true;
+        if (playerIsRight) {
+            keys.ArrowLeft.pressed = true;
+        } else {
+            keys.ArrowRight.pressed = true;
+        }
     }
 
-    // 5) JUMP sometimes
     if (
         cpu.jumpCooldown === 0 &&
         Math.random() < cpu.jumpChance &&
@@ -212,17 +227,15 @@ function runCPU() {
     }
 }
 
-// ANIMATION
-
+// GAME UPDATE
 
 function gameFrame() {
-    // ONLINE GUEST: the host controls the game.
-    // The guest only receives and displays the latest state.
     if (online && !isHost && gameStarted) {
         return;
     }
 
     // FACE EACH OTHER
+
     const playerWantsLeft = player.position.x > enemy.position.x;
 
     if (!player.dead && player.health > 0) {
@@ -237,6 +250,7 @@ function gameFrame() {
     enemy.update();
 
     // RELEASE HELD KEYS WHEN THE GAME IS OVER
+
     if (gameOver) {
         keys.a.pressed = false;
         keys.d.pressed = false;
@@ -247,9 +261,13 @@ function gameFrame() {
     }
 
     // CPU
-    if (cpuMode && gameStarted && !gameOver) runCPU();
+
+    if (cpuMode && gameStarted && !gameOver) {
+        runCPU();
+    }
 
     // BLOCKING
+
     player.isBlocking =
         keys.e.pressed &&
         !player.dead &&
@@ -267,6 +285,7 @@ function gameFrame() {
         enemy.image !== enemy.sprites.takeHit.image;
 
     // PLAYER MOVEMENT
+
     player.velocity.x = 0;
 
     if (!player.dead && player.health > 0) {
@@ -296,6 +315,7 @@ function gameFrame() {
     }
 
     // ENEMY MOVEMENT
+
     enemy.velocity.x = 0;
 
     if (!enemy.dead && enemy.health > 0) {
@@ -325,6 +345,7 @@ function gameFrame() {
     }
 
     // PLAYER ATTACK COLLISION
+
     if (
         rectangularCollision({ rectangle1: player, rectangle2: enemy }) &&
         player.isAttacking &&
@@ -350,11 +371,13 @@ function gameFrame() {
     }
 
     // PLAYER MISSES
+
     if (player.isAttacking && player.frameCurrent === player.hitFrame) {
         player.isAttacking = false;
     }
 
     // ENEMY ATTACK COLLISION
+
     if (
         rectangularCollision({ rectangle1: enemy, rectangle2: player }) &&
         enemy.isAttacking &&
@@ -380,10 +403,13 @@ function gameFrame() {
     }
 
     // ENEMY MISSES
+
     if (enemy.isAttacking && enemy.frameCurrent === enemy.hitFrame) {
         enemy.isAttacking = false;
     }
 }
+
+// RENDER
 
 function renderFrame() {
     ctx.fillStyle = "black";
@@ -396,8 +422,9 @@ function renderFrame() {
     enemy.draw();
 }
 
-// FIXED 60 FPS GAME LOOP
-const STEP = 1000 / 60;
+// FIXED 144 UPDATES PER SECOND
+
+const STEP = 1000 / 144;
 
 let lastTime = 0;
 let accumulator = 0;
@@ -423,15 +450,14 @@ function animate(now) {
 
     renderFrame();
 
-    // ONLINE HOST: send state separately from rendering
+    // ONLINE HOST: SEND STATE
+
     if (online && isHost && gameStarted) {
         sendState();
     }
 }
 
 window.requestAnimationFrame(animate);
-
-
 
 // KEYDOWN
 
@@ -440,10 +466,8 @@ window.addEventListener('keydown', (event) => {
 
     const key = event.key.toLowerCase();
 
-    // stop "/" from opening the browser's quick-find
     if (key === "/") event.preventDefault();
 
-    // ONLINE GUEST: don't run the game, just send the key to the host
     if (online && !isHost) {
         sendGuestKey(key, true, event.repeat);
         return;
@@ -454,18 +478,25 @@ window.addEventListener('keydown', (event) => {
             case "d":
                 keys.d.pressed = true;
                 break;
+
             case "a":
                 keys.a.pressed = true;
                 break;
+
             case "e":
                 keys.e.pressed = true;
                 break;
+
             case "w":
-                if (!player.isBlocking && player.position.y + player.height >= GROUND_Y) {
+                if (
+                    !player.isBlocking &&
+                    player.position.y + player.height >= GROUND_Y
+                ) {
                     player.velocity.y = -18;
                     playSound(jumpSound);
                 }
                 break;
+
             case "s":
                 if (!player.isBlocking) {
                     player.attack();
@@ -475,25 +506,30 @@ window.addEventListener('keydown', (event) => {
         }
     }
 
-    // the enemy is only keyboard-controlled in local 1v1
-    // (the CPU drives it in Arcade, the other player drives it online)
     if (!cpuMode && !online && !enemy.dead && enemy.health > 0) {
         switch (key) {
             case "arrowleft":
                 keys.ArrowLeft.pressed = true;
                 break;
+
             case "arrowright":
                 keys.ArrowRight.pressed = true;
                 break;
+
             case "/":
                 keys.slash.pressed = true;
                 break;
+
             case "arrowup":
-                if (!enemy.isBlocking && enemy.position.y + enemy.height >= GROUND_Y) {
+                if (
+                    !enemy.isBlocking &&
+                    enemy.position.y + enemy.height >= GROUND_Y
+                ) {
                     enemy.velocity.y = -18;
                     playSound(jumpSound);
                 }
                 break;
+
             case "arrowdown":
                 if (!enemy.isBlocking) {
                     enemy.attack();
@@ -509,14 +545,17 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('keyup', (event) => {
     const k = event.key.toLowerCase();
 
-    // ONLINE GUEST: tell the host the key was released
     if (online && !isHost) {
         sendGuestKey(k, false, false);
         return;
     }
 
-    // the arrow keys and "/" belong to the CPU (Arcade) or to the other player (Online)
-    if ((cpuMode || online) && (k === "arrowleft" || k === "arrowright" || k === "/")) return;
+    if (
+        (cpuMode || online) &&
+        (k === "arrowleft" || k === "arrowright" || k === "/")
+    ) {
+        return;
+    }
 
     switch (k) {
         case "d":
@@ -554,18 +593,21 @@ document.querySelector('#restartBtn').addEventListener('click', () => {
 // SCREENS
 
 function showScreen(name) {
-    document.querySelectorAll('.screen').forEach((s) => { s.style.display = 'none'; });
-    if (name) document.querySelector('#' + name + 'Screen').style.display = 'flex';
+    document.querySelectorAll('.screen').forEach((s) => {
+        s.style.display = 'none';
+    });
 
-    // the health bars and timer only show during a match
-    document.querySelector('.hud').style.visibility = name ? 'hidden' : 'visible';
+    if (name) {
+        document.querySelector('#' + name + 'Screen').style.display = 'flex';
+    }
+
+    document.querySelector('.hud').style.visibility =
+        name ? 'hidden' : 'visible';
 }
 
 // START A MATCH
-// mode: 'arcade', 'versus' or 'online'   p1Key / p2Key: character names from characters.js
 
 function startMatch(mode, p1Key, p2Key) {
-    // build brand-new fighters for the chosen characters
     player = createFighter(p1Key, 'left');
     enemy = createFighter(p2Key, 'right');
 
@@ -576,62 +618,79 @@ function startMatch(mode, p1Key, p2Key) {
     gameStarted = true;
     stateSeq = 0;
     overSent = false;
-    showScreen(null);        // hide every menu
+
+    showScreen(null);
 
     music.play().catch(() => { });
 
     decreaseTimer({
         player,
         enemy,
-        onTimeUp: () => { gameOver = true; }
+        onTimeUp: () => {
+            gameOver = true;
+        }
     });
 }
 
-// ---------------------------------------------------------------
-// ONLINE: the HOST runs the whole game. The GUEST only sends keys
-// and draws the picture the host sends back.
-// ---------------------------------------------------------------
+// ONLINE ACTIONS
 
-// which action each key means (the guest can use WASD+E or the arrow keys+/)
 const ACTIONS = {
-    a: 'left', arrowleft: 'left',
-    d: 'right', arrowright: 'right',
-    w: 'jump', arrowup: 'jump',
-    s: 'attack', arrowdown: 'attack',
-    e: 'block', '/': 'block'
+    a: 'left',
+    arrowleft: 'left',
+    d: 'right',
+    arrowright: 'right',
+    w: 'jump',
+    arrowup: 'jump',
+    s: 'attack',
+    arrowdown: 'attack',
+    e: 'block',
+    '/': 'block'
 };
 
-// GUEST: send one key press (or release) to the host
 function sendGuestKey(key, down, repeat) {
     const action = ACTIONS[key];
+
     if (!action || !net || repeat) return;
 
-    // jump and attack are one-time presses, so there is nothing to release
-    if (!down && (action === 'jump' || action === 'attack')) return;
+    if (!down && (action === 'jump' || action === 'attack')) {
+        return;
+    }
 
     net.send('input', { a: action, d: down });
 }
 
-// HOST: the guest controls the "enemy" fighter. Apply their key presses.
 function applyGuestInput(action, down) {
-    const canAct = gameStarted && !gameOver && !enemy.dead && enemy.health > 0;
+    const canAct =
+        gameStarted &&
+        !gameOver &&
+        !enemy.dead &&
+        enemy.health > 0;
 
     switch (action) {
         case 'left':
             keys.ArrowLeft.pressed = down && canAct;
             break;
+
         case 'right':
             keys.ArrowRight.pressed = down && canAct;
             break;
+
         case 'block':
             keys.slash.pressed = down && canAct;
             break;
+
         case 'jump':
-            if (down && canAct && !enemy.isBlocking && enemy.position.y + enemy.height >= GROUND_Y) {
+            if (
+                down &&
+                canAct &&
+                !enemy.isBlocking &&
+                enemy.position.y + enemy.height >= GROUND_Y
+            ) {
                 enemy.velocity.y = -18;
                 playSound(jumpSound);
             }
             break;
+
         case 'attack':
             if (down && canAct && !enemy.isBlocking) {
                 enemy.attack();
@@ -641,7 +700,8 @@ function applyGuestInput(action, down) {
     }
 }
 
-// HOST: a small summary of one fighter (short names keep messages tiny)
+// HOST STATE
+
 function fighterState(f) {
     return {
         x: Math.round(f.position.x),
@@ -654,7 +714,6 @@ function fighterState(f) {
     };
 }
 
-// HOST: send the picture of the game to the guest (called every frame)
 function sendState() {
     net.sendState({
         n: ++stateSeq,
@@ -663,7 +722,6 @@ function sendState() {
         t: document.querySelector('#timer').textContent
     });
 
-    // when the game-over screen appears, tell the guest once
     if (
         gameOver &&
         !overSent &&
@@ -674,19 +732,21 @@ function sendState() {
     }
 }
 
-// GUEST: copy one fighter's summary onto our fighter
+// GUEST STATE
+
 function applyFighterState(f, s) {
     f.position.x = s.x;
     f.position.y = s.y;
     f.health = s.h;
     f.facingLeft = s.l === 1;
     f.dead = s.d === 1;
+
     f.setSpriteByName(s.s, s.f);
 }
 
-// GUEST: show the picture the host sent
 function applyState(s) {
-    if (!gameStarted || s.n <= lastState) return;   // ignore old pictures
+    if (!gameStarted || s.n <= lastState) return;
+
     lastState = s.n;
 
     applyFighterState(player, s.p);
@@ -697,7 +757,6 @@ function applyState(s) {
     document.querySelector('#timer').textContent = s.t;
 }
 
-// GUEST: the host told us to start a match
 function startGuestMatch(p1Key, p2Key) {
     player = createFighter(p1Key, 'left');
     enemy = createFighter(p2Key, 'right');
@@ -708,30 +767,39 @@ function startGuestMatch(p1Key, p2Key) {
     lastState = 0;
     gameOver = false;
     gameStarted = true;
+
     showScreen(null);
 
     music.play().catch(() => { });
 }
 
-// GUEST: the host told us the match is over
 function showGuestOver(text) {
     gameOver = true;
+
     document.querySelector('#gameOverText').textContent = text;
     document.querySelector('#gameOver').style.display = 'flex';
 }
 
-// HOST: start once both players have chosen a character
+// ONLINE HOST
+
 function tryStartOnline() {
     if (!hostPick || !guestPick) return;
-    net.send('start', { p1: hostPick, p2: guestPick });
+
+    net.send('start', {
+        p1: hostPick,
+        p2: guestPick
+    });
+
     startMatch('online', hostPick, guestPick);
 }
 
-// both players: choose your own character
 function onlinePick(key) {
     if (picked) return;
+
     picked = true;
-    document.querySelector('#selectTitle').textContent = 'Waiting for your friend...';
+
+    document.querySelector('#selectTitle').textContent =
+        'Waiting for your friend...';
 
     if (isHost) {
         hostPick = key;
@@ -741,59 +809,82 @@ function onlinePick(key) {
     }
 }
 
-// every message from the other player arrives here
 function onGameMessage(type, data) {
     switch (type) {
-        case 'pick':    // host: the guest chose a character
+        case 'pick':
             if (isHost) {
                 guestPick = data;
                 tryStartOnline();
             }
             break;
-        case 'start':   // guest: the host started the match
-            if (!isHost) startGuestMatch(data.p1, data.p2);
+
+        case 'start':
+            if (!isHost) {
+                startGuestMatch(data.p1, data.p2);
+            }
             break;
-        case 'input':   // host: a key press from the guest
-            if (isHost) applyGuestInput(data.a, data.d);
+
+        case 'input':
+            if (isHost) {
+                applyGuestInput(data.a, data.d);
+            }
             break;
-        case 'sfx':     // guest: play a sound the host played
-            if (!isHost && soundByName[data]) playSound(soundByName[data]);
+
+        case 'sfx':
+            if (!isHost && soundByName[data]) {
+                playSound(soundByName[data]);
+            }
             break;
-        case 'state':   // guest: the picture of the game
-            if (!isHost) applyState(data);
+
+        case 'state':
+            if (!isHost) {
+                applyState(data);
+            }
             break;
-        case 'over':    // guest: the match ended
-            if (!isHost) showGuestOver(data);
+
+        case 'over':
+            if (!isHost) {
+                showGuestOver(data);
+            }
             break;
     }
 }
 
-// the other player left or the connection broke
 function onConnectionLost() {
     if (!online) return;
 
     if (gameStarted && !gameOver) {
         gameOver = true;
-        document.querySelector('#gameOverText').textContent = 'Friend disconnected';
+
+        document.querySelector('#gameOverText').textContent =
+            'Friend disconnected';
+
         document.querySelector('#gameOver').style.display = 'flex';
     } else if (!gameStarted) {
         online = false;
-        document.querySelector('#menuNote').textContent = 'Connection lost.';
+
+        document.querySelector('#menuNote').textContent =
+            'Connection lost.';
+
         showScreen('menu');
     }
 }
 
 // CHARACTER SELECT
 
-let selectMode = null;   // 'arcade', 'versus' or 'online'
-let p1Pick = null;       // Player 1's choice, once they have made it
+let selectMode = null;
+let p1Pick = null;
 
 function openSelect(mode) {
     selectMode = mode;
     p1Pick = null;
     picked = false;
+
     document.querySelector('#selectTitle').textContent =
-        mode === 'online' ? 'Choose your fighter' : 'Player 1: choose your fighter';
+        mode === 'online'
+            ? 'Choose your fighter'
+            : 'Player 1: choose your fighter';
+
     showScreen('select');
 }
 
@@ -803,26 +894,27 @@ function pickCharacter(key) {
         return;
     }
 
-    // first click = Player 1
     if (!p1Pick) {
         p1Pick = key;
 
         if (selectMode === 'arcade') {
-            // the CPU gets a random character
             const names = Object.keys(CHARACTERS);
             const cpuKey = names[Math.floor(Math.random() * names.length)];
+
             startMatch('arcade', p1Pick, cpuKey);
         } else {
-            document.querySelector('#selectTitle').textContent = 'Player 2: choose your fighter';
+            document.querySelector('#selectTitle').textContent =
+                'Player 2: choose your fighter';
         }
+
         return;
     }
 
-    // second click = Player 2 (1 vs 1 only)
     startMatch('versus', p1Pick, key);
 }
 
-// build one card for every character in characters.js
+// CHARACTER CARDS
+
 function buildCards() {
     const list = document.querySelector('#cardList');
 
@@ -841,22 +933,33 @@ function buildCards() {
 
         card.append(preview, name);
         card.addEventListener('click', () => pickCharacter(key));
+
         list.append(card);
 
-        // draw the first frame of the idle animation onto the card
         const img = new Image();
+
         img.onload = () => {
             const pctx = preview.getContext('2d');
             pctx.imageSmoothingEnabled = false;
 
-            // make every card face right, whichever way the artwork looks
             if (!c.facesRight) {
                 pctx.translate(80, 0);
                 pctx.scale(-1, 1);
             }
 
-            pctx.drawImage(img, c.preview.x, c.preview.y, 80, 80, 0, 0, 80, 80);
+            pctx.drawImage(
+                img,
+                c.preview.x,
+                c.preview.y,
+                80,
+                80,
+                0,
+                0,
+                80,
+                80
+            );
         };
+
         img.src = c.sprites.idle.imageSrc;
     }
 }
@@ -865,29 +968,39 @@ buildCards();
 
 // MENU BUTTONS
 
-document.querySelector('#arcadeBtn').addEventListener('click', () => openSelect('arcade'));
-document.querySelector('#versusBtn').addEventListener('click', () => openSelect('versus'));
+document.querySelector('#arcadeBtn').addEventListener('click', () => {
+    openSelect('arcade');
+});
+
+document.querySelector('#versusBtn').addEventListener('click', () => {
+    openSelect('versus');
+});
 
 document.querySelector('#backBtn').addEventListener('click', () => {
     if (selectMode === 'online') {
-        onlineApi.leave();     // hang up the connection
+        onlineApi.leave();
         online = false;
     }
+
     showScreen('menu');
 });
 
-// ONLINE MENU (the host / join screens live in online.js)
+// ONLINE MENU
 
 const onlineApi = setupOnline({
     showScreen,
+
     onConnected: (role, connection) => {
         online = true;
         isHost = role === 'host';
         net = connection;
+
         hostPick = null;
         guestPick = null;
+
         openSelect('online');
     },
+
     onMessage: onGameMessage,
     onClose: onConnectionLost
 });

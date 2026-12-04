@@ -87,9 +87,9 @@ export default class Fighter extends Sprite {
         }
     }
 
-update(deltaTime = 1000 / 60) {
-    // Convert elapsed time into a 60 FPS time scale
-    const timeScale = Math.min(deltaTime / (1000 / 60), 6);
+update(deltaTime = 1000 / 144) {
+    // Convert elapsed time into a 144 FPS time scale
+    const timeScale = Math.min(deltaTime / (1000 / 144), 6);
 
     // FREEZE ON LAST DEATH FRAME
     if (
