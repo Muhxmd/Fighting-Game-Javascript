@@ -1,3 +1,4 @@
+
 // utils.js: hit detection, the timer, and the winner screen
 
 export function rectangularCollision({ rectangle1, rectangle2 }) {
@@ -12,39 +13,59 @@ export function rectangularCollision({ rectangle1, rectangle2 }) {
 let timer = 60;
 let timerId;
 
-// show the game-over screen with the winner
-export function findWinner({ player, enemy }) {
+// Stop the current countdown
+export function stopTimer() {
     clearTimeout(timerId);
+    timerId = null;
+}
+
+// Reset the countdown for a new match
+export function resetTimer() {
+    stopTimer();
+    timer = 60;
+    document.querySelector('#timer').textContent = timer;
+}
+
+// Show the game-over screen with the winner
+export function findWinner({ player, enemy }) {
+    stopTimer();
 
     const overlay = document.querySelector('#gameOver');
     const text = document.querySelector('#gameOverText');
+
     overlay.style.display = 'flex';
 
     if (player.health === enemy.health) {
-        text.innerHTML = 'Tie';
+        text.textContent = 'Tie';
     } else if (player.health > enemy.health) {
-        text.innerHTML = 'Player 1 wins';
+        text.textContent = 'Player 1 wins';
     } else {
-        text.innerHTML = 'Player 2 wins';
+        text.textContent = 'Player 2 wins';
     }
 }
 
-// count down from 60. When it reaches 0, tell the game and show the winner.
+// Count down from 60
 export function decreaseTimer({ player, enemy, onTimeUp }) {
-    // stop the clock if somebody already died
     if (player.health <= 0 || enemy.health <= 0) {
-        clearTimeout(timerId);
+        stopTimer();
         return;
     }
 
     if (timer > 0) {
-        timerId = setTimeout(() => decreaseTimer({ player, enemy, onTimeUp }), 1000);
+        timerId = setTimeout(() => {
+            decreaseTimer({ player, enemy, onTimeUp });
+        }, 1000);
+
         timer--;
-        document.querySelector('#timer').innerHTML = timer;
+
+        document.querySelector('#timer').textContent = timer;
     }
 
     if (timer === 0) {
+        stopTimer();
+
         if (onTimeUp) onTimeUp();
+
         findWinner({ player, enemy });
     }
 }

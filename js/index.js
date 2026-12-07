@@ -1,7 +1,12 @@
-
 import Sprite from "./Sprites.js";
 import Fighter from "./Fighter.js";
-import { rectangularCollision, findWinner, decreaseTimer } from "./utils.js";
+import {
+    rectangularCollision,
+    findWinner,
+    decreaseTimer,
+    resetTimer,
+    stopTimer
+} from "./utils.js";
 import { CHARACTERS } from "./characters.js";
 import { setupOnline } from "./online.js";
 
@@ -27,6 +32,12 @@ let overSent = false;
 let hostPick = null;
 let guestPick = null;
 let picked = false;
+
+// ONLINE REMATCH STATE
+
+let localRematchReady = false;
+let remoteRematchReady = false;
+let gameOverTimeoutId = null;
 
 // SOUNDS
 
@@ -365,7 +376,14 @@ function gameFrame() {
             if (enemy.health === 0) {
                 playSound(deathSound);
                 gameOver = true;
-                setTimeout(() => findWinner({ player, enemy }), 1500);
+
+                clearTimeout(gameOverTimeoutId);
+
+                gameOverTimeoutId = setTimeout(() => {
+                    if (gameOver) {
+                        findWinner({ player, enemy });
+                    }
+                }, 1500);
             }
         }
     }
@@ -397,7 +415,14 @@ function gameFrame() {
             if (player.health === 0) {
                 playSound(deathSound);
                 gameOver = true;
-                setTimeout(() => findWinner({ player, enemy }), 1500);
+
+                clearTimeout(gameOverTimeoutId);
+
+                gameOverTimeoutId = setTimeout(() => {
+                    if (gameOver) {
+                        findWinner({ player, enemy });
+                    }
+                }, 1500);
             }
         }
     }
@@ -587,8 +612,104 @@ window.addEventListener('keyup', (event) => {
 // RESTART
 
 document.querySelector('#restartBtn').addEventListener('click', () => {
-    location.reload();
+    if (online) {
+        requestOnlineRematch();
+        return;
+    }
+
+    // Offline restart returns to the main menu.
+    stopTimer();
+    clearTimeout(gameOverTimeoutId);
+    gameOverTimeoutId = null;
+
+    gameStarted = false;
+    gameOver = false;
+    cpuMode = false;
+
+    music.pause();
+    music.currentTime = 0;
+
+    document.querySelector('#gameOver').style.display = 'none';
+    document.querySelector('#restartBtn').textContent = 'Restart';
+
+    showScreen('menu');
 });
+
+// ONLINE REMATCH
+
+function tryStartOnlineRematch() {
+    if (!online || !isHost || !net) return;
+
+    if (localRematchReady && remoteRematchReady) {
+        // Tell the guest to return to character selection.
+        net.send('rematch-start');
+
+        // The host performs the same reset locally.
+        beginOnlineRematch();
+    }
+}
+
+function requestOnlineRematch() {
+    if (!online || !net || !gameOver || localRematchReady) return;
+
+    localRematchReady = true;
+
+    document.querySelector('#restartBtn').textContent =
+        'Waiting for friend...';
+
+    net.send('rematch-ready');
+
+    if (isHost) {
+        tryStartOnlineRematch();
+    }
+}
+
+function beginOnlineRematch() {
+    if (!online || !net) return;
+
+    // Stop anything left over from the previous match.
+    stopTimer();
+    clearTimeout(gameOverTimeoutId);
+    gameOverTimeoutId = null;
+
+    // Clear all held controls.
+    keys.a.pressed = false;
+    keys.d.pressed = false;
+    keys.e.pressed = false;
+    keys.ArrowLeft.pressed = false;
+    keys.ArrowRight.pressed = false;
+    keys.slash.pressed = false;
+
+    // Reset match and synchronization state.
+    gameStarted = false;
+    gameOver = false;
+    cpuMode = false;
+
+    stateSeq = 0;
+    lastState = 0;
+    overSent = false;
+
+    hostPick = null;
+    guestPick = null;
+    picked = false;
+
+    localRematchReady = false;
+    remoteRematchReady = false;
+
+    // Reset the display while the players choose again.
+    resetTimer();
+
+    document.querySelector('#playerHealth').style.width = '100%';
+    document.querySelector('#enemyHealth').style.width = '100%';
+    document.querySelector('#gameOver').style.display = 'none';
+    document.querySelector('#restartBtn').textContent = 'Restart';
+
+    music.pause();
+    music.currentTime = 0;
+
+    // Keep the existing PeerJS connection. Do NOT call leave().
+    openSelect('online');
+}
 
 // SCREENS
 
@@ -610,6 +731,15 @@ function showScreen(name) {
 function startMatch(mode, p1Key, p2Key) {
     player = createFighter(p1Key, 'left');
     enemy = createFighter(p2Key, 'right');
+
+    stopTimer();
+    clearTimeout(gameOverTimeoutId);
+    gameOverTimeoutId = null;
+    resetTimer();
+
+    gameOver = false;
+    document.querySelector('#gameOver').style.display = 'none';
+    document.querySelector('#restartBtn').textContent = 'Restart';
 
     document.querySelector('#playerHealth').style.width = '100%';
     document.querySelector('#enemyHealth').style.width = '100%';
@@ -761,6 +891,14 @@ function startGuestMatch(p1Key, p2Key) {
     player = createFighter(p1Key, 'left');
     enemy = createFighter(p2Key, 'right');
 
+    stopTimer();
+    clearTimeout(gameOverTimeoutId);
+    gameOverTimeoutId = null;
+    resetTimer();
+
+    document.querySelector('#gameOver').style.display = 'none';
+    document.querySelector('#restartBtn').textContent = 'Restart';
+
     document.querySelector('#playerHealth').style.width = '100%';
     document.querySelector('#enemyHealth').style.width = '100%';
 
@@ -847,6 +985,19 @@ function onGameMessage(type, data) {
                 showGuestOver(data);
             }
             break;
+
+        case 'rematch-ready':
+            if (isHost) {
+                remoteRematchReady = true;
+                tryStartOnlineRematch();
+            }
+            break;
+
+        case 'rematch-start':
+            if (!isHost) {
+                beginOnlineRematch();
+            }
+            break;
     }
 }
 
@@ -887,6 +1038,8 @@ function openSelect(mode) {
 
     showScreen('select');
 }
+
+// CHARACTER PICK
 
 function pickCharacter(key) {
     if (selectMode === 'online') {
@@ -997,6 +1150,8 @@ const onlineApi = setupOnline({
 
         hostPick = null;
         guestPick = null;
+        localRematchReady = false;
+        remoteRematchReady = false;
 
         openSelect('online');
     },
