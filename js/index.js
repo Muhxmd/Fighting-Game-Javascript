@@ -1014,10 +1014,19 @@ function onConnectionLost() {
     } else if (!gameStarted) {
         online = false;
 
-        document.querySelector('#menuNote').textContent =
-            'Connection lost.';
+        const menuNote = document.querySelector('#menuNote');
+        if (menuNote) {
+            menuNote.textContent = 'Connection lost.';
+        }
 
         showScreen('menu');
+    } else {
+        online = false;
+
+        document.querySelector('#gameOverText').textContent =
+            'Friend disconnected';
+
+        document.querySelector('#restartBtn').textContent = 'Main Menu';
     }
 }
 
