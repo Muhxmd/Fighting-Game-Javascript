@@ -1,26 +1,29 @@
-// network.js: PeerJS wrapper using a single reliable data channel with STUN/TURN fallback.
+// network.js: PeerJS wrapper using a single reliable data channel with Metered STUN/TURN relay.
 
 const PREFIX = 'fighting-game-';
 
 const DEFAULT_ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:global.stun.twilio.com:3478' },
+    { urls: 'stun:stun.relay.metered.ca:80' },
     {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
+        urls: 'turn:global.relay.metered.ca:80',
+        username: '2aded549b6ef03ac58a2de8b',
+        credential: 'AG4+IJJFMdL1+YBb'
     },
     {
-        urls: 'turn:openrelay.metered.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
+        urls: 'turn:global.relay.metered.ca:80?transport=tcp',
+        username: '2aded549b6ef03ac58a2de8b',
+        credential: 'AG4+IJJFMdL1+YBb'
     },
     {
-        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-        username: 'openrelayproject',
-        credential: 'openrelayproject'
+        urls: 'turn:global.relay.metered.ca:443',
+        username: '2aded549b6ef03ac58a2de8b',
+        credential: 'AG4+IJJFMdL1+YBb'
+    },
+    {
+        urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+        username: '2aded549b6ef03ac58a2de8b',
+        credential: 'AG4+IJJFMdL1+YBb'
     }
 ];
 
@@ -47,6 +50,7 @@ export function createNetwork({
         ...peerOptions,
         config: {
             iceServers: DEFAULT_ICE_SERVERS,
+            iceCandidatePoolSize: 10,
             ...(peerOptions.config || {})
         }
     };
@@ -80,7 +84,6 @@ export function createNetwork({
         if (isOpen) return;
         isOpen = true;
 
-        // Host confirms the slot is open as soon as the data channel connects.
         if (!needsWelcome && conn && conn.open) {
             conn.send({ t: '_welcome' });
         }
@@ -100,6 +103,24 @@ export function createNetwork({
                 ready();
             }
         }
+
+        const attachIceMonitor = () => {
+            const pc = activeConn.peerConnection;
+            if (!pc || pc._iceMonitored) return;
+            pc._iceMonitored = true;
+
+            pc.addEventListener('iceconnectionstatechange', () => {
+                if (pc.iceConnectionState === 'failed') {
+                    settlePending({
+                        type: 'ice-failed',
+                        message: 'Strict NAT or firewall blocked the connection.'
+                    });
+                }
+            });
+        };
+
+        attachIceMonitor();
+        setTimeout(attachIceMonitor, 100);
 
         activeConn.on('data', (msg) => {
             if (!msg || typeof msg !== 'object') return;
@@ -194,7 +215,6 @@ export function createNetwork({
 
     function listenForGuest() {
         peer.on('connection', (incoming) => {
-            // Reject only if an active guest is already connected.
             if (conn && conn.open && incoming.peer !== guestId) {
                 const sayNo = () => {
                     incoming.send({ t: '_full' });
