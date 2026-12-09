@@ -15,7 +15,7 @@ export const CHARACTERS = {
             fall: { imageSrc: './images/hero1/Fall.png', framesMax: 2 },
             block: { imageSrc: './images/hero1/Block.png', framesMax: 4 },
             attack1: { imageSrc: './images/hero1/Attack1.png', framesMax: 6 },
-            takeHit: { imageSrc: './images/hero1/Take hit - white silhouette.png', framesMax: 4 },
+            takeHit: { imageSrc: './images/hero1/Take Hit - white silhouette.png', framesMax: 4 },
             death: { imageSrc: './images/hero1/Death.png', framesMax: 6 }
         },
         attackBox: { offset: { x: 200, y: 250 }, width: 470, height: 150 }
