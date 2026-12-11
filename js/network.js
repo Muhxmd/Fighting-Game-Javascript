@@ -1,4 +1,6 @@
-// network.js: PeerJS wrapper using a single reliable data channel with Metered STUN/TURN relay.
+// network.js: PeerJS wrapper with Metered STUN/TURN relay.
+// Two data channels: a reliable one for control messages (pick, start, over, rematch, sfx)
+// and a fast unordered binary one ('fast') for inputs and game state.
 
 const PREFIX = 'fighting-game-';
 
@@ -31,10 +33,13 @@ export function createNetwork({
     onOpen = () => {},
     onMessage = () => {},
     onClose = () => {},
+    onFast = () => {},
     peerOptions = {}
 } = {}) {
     let peer = null;
     let conn = null;
+    let fast = null;
+    let hostId = null;
 
     let isOpen = false;
     let guestId = null;
@@ -80,9 +85,36 @@ export function createNetwork({
         onClose();
     }
 
+    // FAST CHANNEL: unordered binary packets for inputs and state
+    function attachFast(c) {
+        fast = c;
+        c.on('data', (buf) => {
+            if (buf instanceof ArrayBuffer) onFast(buf);
+            else if (buf && buf.buffer instanceof ArrayBuffer) {
+                onFast(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+            }
+        });
+        c.on('close', () => {
+            if (fast === c) fast = null;
+        });
+        c.on('error', (err) => console.error('[fast channel]', err));
+    }
+
+    function openFast() {
+        if (!peer || !hostId) return;
+        attachFast(peer.connect(hostId, {
+            label: 'fast',
+            reliable: false,
+            serialization: 'raw'
+        }));
+    }
+
     function ready() {
         if (isOpen) return;
         isOpen = true;
+
+        // the guest opens the fast channel once the main connection is ready
+        if (needsWelcome && !fast) openFast();
 
         if (!needsWelcome && conn && conn.open) {
             conn.send({ t: '_welcome' });
@@ -215,6 +247,13 @@ export function createNetwork({
 
     function listenForGuest() {
         peer.on('connection', (incoming) => {
+            // the guest's fast channel (only accepted from the current guest)
+            if (incoming.label === 'fast') {
+                if (incoming.peer === guestId) attachFast(incoming);
+                else incoming.close();
+                return;
+            }
+
             if (conn && conn.open && incoming.peer !== guestId) {
                 const sayNo = () => {
                     incoming.send({ t: '_full' });
@@ -271,7 +310,7 @@ export function createNetwork({
 
             await openPeer();
 
-            const hostId = PREFIX + code;
+            hostId = PREFIX + code;
 
             await new Promise((resolve, reject) => {
                 const timer = setTimeout(() => {
@@ -301,6 +340,34 @@ export function createNetwork({
             if (conn && conn.open) {
                 conn.send({ t: type, d: data });
             }
+        },
+
+        // FAST CHANNEL: send a binary packet. droppable packets are skipped if the channel is backed up.
+        sendFast(buf, droppable = false) {
+            if (!fast || !fast.open) return;
+            if (droppable && fast.dataChannel && fast.dataChannel.bufferedAmount > 16000) return;
+            fast.send(buf);
+        },
+
+        // DEBUG: round-trip time and connection type ("host", "srflx" or "relay")
+        async getInfo() {
+            const pc = conn && conn.peerConnection;
+            if (!pc) return null;
+
+            const stats = await pc.getStats();
+            let out = null;
+
+            stats.forEach((r) => {
+                if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') {
+                    const local = stats.get(r.localCandidateId);
+                    out = {
+                        rtt: Math.round((r.currentRoundTripTime || 0) * 1000),
+                        type: local ? local.candidateType : '?'
+                    };
+                }
+            });
+
+            return out;
         },
 
         sendState(data) {

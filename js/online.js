@@ -2,7 +2,7 @@
 // The host gets a 4-digit room code. The guest types it in.
 import { createNetwork } from './network.js';
 
-export function setupOnline({ showScreen, onConnected, onMessage, onClose, peerOptions = {}, doc = document }) {
+export function setupOnline({ showScreen, onConnected, onMessage, onFast = () => {}, onClose, peerOptions = {}, doc = document }) {
     const $ = (id) => doc.getElementById(id);
 
     const required = [
@@ -58,6 +58,10 @@ export function setupOnline({ showScreen, onConnected, onMessage, onClose, peerO
                     return;
                 }
                 onMessage(type, data);
+            },
+            onFast: (buf) => {
+                if (net !== mine) return;
+                onFast(buf);
             },
             onClose: () => {
                 if (net !== mine) return;

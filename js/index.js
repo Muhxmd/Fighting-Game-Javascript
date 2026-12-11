@@ -10,6 +10,74 @@ import {
 import { CHARACTERS } from "./characters.js";
 import { setupOnline } from "./online.js";
 
+// ONLINE PACKETS (binary, sent on the fast channel)
+
+const T_STATE = 1;
+const T_INPUT = 2;
+const BTN = { LEFT: 1, RIGHT: 2, BLOCK: 4 };
+const SPRITE_IDS = ['idle', 'run', 'jump', 'fall', 'block', 'attack1', 'takeHit', 'death'];
+
+// is 16-bit sequence number a newer than b? (safe when the counter wraps around)
+function isNewer(a, b) {
+    const d = (a - b) & 0xFFFF;
+    return d !== 0 && d < 0x8000;
+}
+
+function packState(seq, timer, p, e) {
+    const v = new DataView(new ArrayBuffer(20));
+    v.setUint8(0, T_STATE);
+    v.setUint16(1, seq & 0xFFFF);
+    v.setUint8(3, timer);
+
+    [p, e].forEach((f, i) => {
+        const o = 4 + i * 8;
+        v.setInt16(o, f.x);
+        v.setInt16(o + 2, f.y);
+        v.setUint8(o + 4, f.h);
+        v.setUint8(o + 5, f.l | (f.d << 1));
+        v.setUint8(o + 6, SPRITE_IDS.indexOf(f.s));
+        v.setUint8(o + 7, f.f);
+    });
+
+    return v.buffer;
+}
+
+function unpackState(buf) {
+    const v = new DataView(buf);
+
+    const read = (o) => ({
+        x: v.getInt16(o),
+        y: v.getInt16(o + 2),
+        h: v.getUint8(o + 4),
+        l: v.getUint8(o + 5) & 1,
+        d: (v.getUint8(o + 5) >> 1) & 1,
+        s: SPRITE_IDS[v.getUint8(o + 6)],
+        f: v.getUint8(o + 7)
+    });
+
+    return { n: v.getUint16(1), t: v.getUint8(3), p: read(4), e: read(12) };
+}
+
+function packInput(seq, mask, jumps, attacks) {
+    const v = new DataView(new ArrayBuffer(6));
+    v.setUint8(0, T_INPUT);
+    v.setUint16(1, seq & 0xFFFF);
+    v.setUint8(3, mask);
+    v.setUint8(4, jumps);
+    v.setUint8(5, attacks);
+    return v.buffer;
+}
+
+function unpackInput(buf) {
+    const v = new DataView(buf);
+    return {
+        seq: v.getUint16(1),
+        mask: v.getUint8(3),
+        jumps: v.getUint8(4),
+        attacks: v.getUint8(5)
+    };
+}
+
 const canvas = document.querySelector("canvas");
 const ctx = canvas.getContext("2d");
 
@@ -32,6 +100,24 @@ let overSent = false;
 let hostPick = null;
 let guestPick = null;
 let picked = false;
+
+// ONLINE NETWORK STATE
+
+const NET_STEP = 1000 / 60;      // send 60 packets per second
+const INTERP_MS = 50;            // guest draws the host's fighters this far in the past
+let netAcc = 0;
+
+// guest: what I'm holding, plus counters for one-shot actions (loss-proof)
+let gSeq = 0;
+let gMask = 0;
+let gJumps = 0;
+let gAttacks = 0;
+
+// host: the last guest input I applied
+let gIn = { seq: 0, jumps: 0, attacks: 0 };
+
+// guest: recent host snapshots for smooth movement
+const snaps = [];
 
 // ONLINE REMATCH STATE
 
@@ -437,6 +523,8 @@ function gameFrame() {
 // RENDER
 
 function renderFrame() {
+    if (online && !isHost && gameStarted) interpolatePositions();
+
     ctx.fillStyle = "black";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -475,10 +563,17 @@ function animate(now) {
 
     renderFrame();
 
-    // ONLINE HOST: SEND STATE
+    // ONLINE: SEND AT A FIXED RATE (host sends state, guest sends input)
 
-    if (online && isHost && gameStarted) {
-        sendState();
+    if (online && gameStarted) {
+        netAcc += elapsed;
+
+        if (netAcc >= NET_STEP) {
+            netAcc %= NET_STEP;
+
+            if (isHost) sendState();
+            else sendGuestInput();
+        }
     }
 }
 
@@ -777,17 +872,93 @@ const ACTIONS = {
     '/': 'block'
 };
 
+function sendGuestInput() {
+    if (!net) return;
+    gSeq = (gSeq + 1) & 0xFFFF;
+    net.sendFast(packInput(gSeq, gMask, gJumps, gAttacks));
+}
+
 function sendGuestKey(key, down, repeat) {
     const action = ACTIONS[key];
 
-    if (!action || !net || repeat) return;
+    if (!action || !net) return;
 
-    if (!down && (action === 'jump' || action === 'attack')) {
+    const bit = { left: BTN.LEFT, right: BTN.RIGHT, block: BTN.BLOCK }[action];
+
+    if (bit) {
+        gMask = down ? (gMask | bit) : (gMask & ~bit);
+    } else if (down && !repeat) {
+        // jump and attack are counters: a lost packet can't swallow them
+        if (action === 'jump') gJumps = (gJumps + 1) & 255;
+        if (action === 'attack') gAttacks = (gAttacks + 1) & 255;
+    } else {
         return;
     }
 
-    net.send('input', { a: action, d: down });
+    sendGuestInput();
 }
+
+// HOST: handle a packet from the fast channel
+function onFastMessage(buf) {
+    const type = new DataView(buf).getUint8(0);
+
+    if (type === T_INPUT && isHost) {
+        const i = unpackInput(buf);
+        if (!isNewer(i.seq, gIn.seq)) return;
+        gIn.seq = i.seq;
+
+        applyGuestInput('left', !!(i.mask & BTN.LEFT));
+        applyGuestInput('right', !!(i.mask & BTN.RIGHT));
+        applyGuestInput('block', !!(i.mask & BTN.BLOCK));
+
+        if (i.jumps !== gIn.jumps) {
+            gIn.jumps = i.jumps;
+            applyGuestInput('jump', true);
+        }
+
+        if (i.attacks !== gIn.attacks) {
+            gIn.attacks = i.attacks;
+            applyGuestInput('attack', true);
+        }
+    } else if (type === T_STATE && !isHost) {
+        applyState(unpackState(buf));
+    }
+}
+
+// let go of every key if the window loses focus (no stuck keys)
+window.addEventListener('blur', () => {
+    keys.a.pressed = false;
+    keys.d.pressed = false;
+    keys.e.pressed = false;
+
+    if (online && !isHost) {
+        gMask = 0;
+        sendGuestInput();
+    }
+});
+
+// DEBUG: press F2 to show ping and connection type (relay = slow, host/srflx = direct)
+const netInfo = document.createElement('div');
+netInfo.style.cssText =
+    'position:fixed;top:4px;right:6px;z-index:50;display:none;pointer-events:none;' +
+    'color:#fff;background:rgba(0,0,0,.55);font:12px monospace;padding:2px 6px;';
+document.body.appendChild(netInfo);
+
+window.addEventListener('keydown', (event) => {
+    if (event.key === 'F2') {
+        event.preventDefault();
+        netInfo.style.display = netInfo.style.display === 'none' ? 'block' : 'none';
+    }
+});
+
+setInterval(async () => {
+    if (netInfo.style.display === 'none' || !online || !net) return;
+
+    try {
+        const info = await net.getInfo();
+        netInfo.textContent = info ? info.rtt + ' ms | ' + info.type : '...';
+    } catch (e) { }
+}, 1000);
 
 function applyGuestInput(action, down) {
     const canAct =
@@ -845,12 +1016,17 @@ function fighterState(f) {
 }
 
 function sendState() {
-    net.sendState({
-        n: ++stateSeq,
-        p: fighterState(player),
-        e: fighterState(enemy),
-        t: document.querySelector('#timer').textContent
-    });
+    stateSeq = (stateSeq + 1) & 0xFFFF;
+
+    net.sendFast(
+        packState(
+            stateSeq,
+            Number(document.querySelector('#timer').textContent),
+            fighterState(player),
+            fighterState(enemy)
+        ),
+        true
+    );
 
     if (
         gameOver &&
@@ -865,8 +1041,6 @@ function sendState() {
 // GUEST STATE
 
 function applyFighterState(f, s) {
-    f.position.x = s.x;
-    f.position.y = s.y;
     f.health = s.h;
     f.facingLeft = s.l === 1;
     f.dead = s.d === 1;
@@ -875,9 +1049,12 @@ function applyFighterState(f, s) {
 }
 
 function applyState(s) {
-    if (!gameStarted || s.n <= lastState) return;
+    if (!gameStarted || !isNewer(s.n, lastState)) return;
 
     lastState = s.n;
+
+    snaps.push({ t: performance.now(), p: s.p, e: s.e });
+    if (snaps.length > 30) snaps.shift();
 
     applyFighterState(player, s.p);
     applyFighterState(enemy, s.e);
@@ -885,6 +1062,37 @@ function applyState(s) {
     document.querySelector('#playerHealth').style.width = s.p.h + '%';
     document.querySelector('#enemyHealth').style.width = s.e.h + '%';
     document.querySelector('#timer').textContent = s.t;
+}
+
+// GUEST: smooth movement by drawing positions slightly in the past
+function interpolatePositions() {
+    if (!snaps.length) return;
+
+    const target = performance.now() - INTERP_MS;
+
+    let a = snaps[0];
+    let b = null;
+
+    for (let i = snaps.length - 1; i >= 0; i--) {
+        if (snaps[i].t <= target) {
+            a = snaps[i];
+            b = snaps[i + 1] || null;
+            break;
+        }
+    }
+
+    const k = b ? Math.min(1, Math.max(0, (target - a.t) / (b.t - a.t))) : 0;
+
+    // a big jump (new match) snaps instead of sliding
+    const lerp = (from, to) => (Math.abs(to - from) > 300 ? to : from + (to - from) * k);
+
+    for (const [f, key] of [[player, 'p'], [enemy, 'e']]) {
+        const from = a[key];
+        const to = (b || a)[key];
+
+        f.position.x = lerp(from.x, to.x);
+        f.position.y = lerp(from.y, to.y);
+    }
 }
 
 function startGuestMatch(p1Key, p2Key) {
@@ -903,6 +1111,8 @@ function startGuestMatch(p1Key, p2Key) {
     document.querySelector('#enemyHealth').style.width = '100%';
 
     lastState = 0;
+    snaps.length = 0;
+    gMask = 0;
     gameOver = false;
     gameStarted = true;
 
@@ -962,21 +1172,9 @@ function onGameMessage(type, data) {
             }
             break;
 
-        case 'input':
-            if (isHost) {
-                applyGuestInput(data.a, data.d);
-            }
-            break;
-
         case 'sfx':
             if (!isHost && soundByName[data]) {
                 playSound(soundByName[data]);
-            }
-            break;
-
-        case 'state':
-            if (!isHost) {
-                applyState(data);
             }
             break;
 
@@ -1157,6 +1355,15 @@ const onlineApi = setupOnline({
         isHost = role === 'host';
         net = connection;
 
+        gSeq = 0;
+        gMask = 0;
+        gJumps = 0;
+        gAttacks = 0;
+        gIn = { seq: 0, jumps: 0, attacks: 0 };
+        stateSeq = 0;
+        lastState = 0;
+        snaps.length = 0;
+
         hostPick = null;
         guestPick = null;
         localRematchReady = false;
@@ -1166,5 +1373,6 @@ const onlineApi = setupOnline({
     },
 
     onMessage: onGameMessage,
+    onFast: onFastMessage,
     onClose: onConnectionLost
 });
